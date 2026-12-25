@@ -1,3 +1,4 @@
+
 package com.poolamkoo.app
 
 import android.app.DatePickerDialog
@@ -236,8 +237,9 @@ fun PoolamKooApp() {
 
     val transactions by dao.getAll().collectAsState(initial = emptyList())
 
+    // اصلاح شده: در اولین اجرا نیز ابتدا صفحه رمز نمایش داده می‌شود.
     var unlocked by remember {
-        mutableStateOf(!PinSecurity.hasPin(context))
+        mutableStateOf(false)
     }
 
     var showPinSetup by remember {
@@ -332,7 +334,7 @@ fun PinScreen(
         OutlinedTextField(
             value = pin,
             onValueChange = {
-                if (it.length <= 12 && it.all { c -> c.isDigit() || c in '۰'..'۹' || c in '٠'..'٩' }) {
+                if (it.length <= 12 && it.all { c -> c.isDigit() }) {
                     pin = it
                     error = ""
                 }
@@ -349,7 +351,7 @@ fun PinScreen(
             OutlinedTextField(
                 value = confirmPin,
                 onValueChange = {
-                    if (it.length <= 12 && it.all { c -> c.isDigit() || c in '۰'..'۹' || c in '٠'..'٩' }) {
+                    if (it.length <= 12 && it.all { c -> c.isDigit() }) {
                         confirmPin = it
                         error = ""
                     }
@@ -752,7 +754,7 @@ fun AddTransactionDialog(
                     value = amount,
                     onValueChange = {
                         amount = it.filter { c ->
-                            c.isDigit() || c in '۰'..'۹' || c in '٠'..'٩'
+                            c.isDigit()
                         }
                     },
                     label = { Text("مبلغ به تومان") },
