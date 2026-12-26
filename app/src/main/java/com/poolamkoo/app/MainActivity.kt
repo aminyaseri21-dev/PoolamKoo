@@ -293,6 +293,21 @@ fun categoryIcon(key: String): androidx.compose.ui.graphics.vector.ImageVector =
     else -> Icons.Filled.Category
 }
 
+fun categoryIconLabel(key: String): String = when (key) {
+    "Restaurant" -> "خوراک"
+    "ShoppingCart" -> "خرید"
+    "DirectionsCar" -> "حمل‌ونقل"
+    "Home" -> "خانه و قبوض"
+    "School" -> "آموزش"
+    "MedicalServices" -> "سلامت"
+    "SportsEsports" -> "تفریح"
+    "Work" -> "کار"
+    "Savings" -> "پس‌انداز"
+    "CardGiftcard" -> "هدیه"
+    "FitnessCenter" -> "ورزش"
+    else -> "عمومی"
+}
+
 fun defaultCategories(isIncome: Boolean): List<CustomCategory> = if (isIncome) listOf(
     CustomCategory("حقوق", false, true, "Work"),
     CustomCategory("فروش", false, true, "ShoppingCart"),
@@ -477,9 +492,11 @@ fun PoolamKooApp() {
             secondary = Color(0xFF8BCDB8),
             background = Color(0xFF101A28),
             surface = Color(0xFF1B293A),
-            onBackground = Color(0xFFE8EEF5),
-            onSurface = Color(0xFFE8EEF5),
-            error = Color(0xFFFF777F)
+            onBackground = Color(0xFFEAF0F7),
+            onSurface = Color(0xFFEAF0F7),
+            onSurfaceVariant = Color(0xFFB8C5D3),
+            surfaceVariant = Color(0xFF26384B),
+            error = Color(0xFFFF8D98)
         )
     } else {
         lightColorScheme(
@@ -489,6 +506,8 @@ fun PoolamKooApp() {
             surface = SurfaceLight,
             onBackground = TextDark,
             onSurface = TextDark,
+            onSurfaceVariant = Color(0xFF586779),
+            surfaceVariant = Color(0xFFE8EDF2),
             error = Red
         )
     }
@@ -573,7 +592,7 @@ fun SectionTitle(
             Text(
                 text = subtitle,
                 fontSize = 12.sp,
-                color = Muted
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -600,36 +619,58 @@ fun BalanceAmountText(
     size: androidx.compose.ui.unit.TextUnit = 20.sp
 ) {
     val positive = amount >= 0L
-    val amountColor = if (positive) Color(0xFF16845F) else Color(0xFFC62838)
+    val isDark = MaterialTheme.colorScheme.background == Color(0xFF101A28)
+    val amountColor = when {
+        positive && isDark -> Color(0xFF8CE2B9)
+        !positive && isDark -> Color(0xFFFF9BA5)
+        positive -> Color(0xFF16845F)
+        else -> Color(0xFFC62838)
+    }
     val absoluteAmount = if (amount == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(amount)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = if (positive) "+" else "−",
-            color = amountColor,
-            fontSize = (size.value + 4).sp,
-            fontWeight = FontWeight.Black
-        )
-        Spacer(Modifier.width(3.dp))
-        Text(
-            text = formatMoney(absoluteAmount),
-            color = amountColor,
-            fontSize = size,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.width(5.dp))
-        Text("تومان", color = amountColor, fontSize = (size.value - 7).sp)
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (positive) "+" else "−",
+                color = amountColor,
+                fontSize = (size.value + 7).sp,
+                fontWeight = FontWeight.Black
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = formatMoney(absoluteAmount),
+                color = amountColor,
+                fontSize = (size.value + 3).sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "تومان",
+                color = amountColor,
+                fontSize = (size.value - 4).sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
 
 @Composable
 fun DeveloperFooter() {
-    Text(
-        text = "Developed by Amin",
-        color = Muted,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.25.sp
-    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "Developed by Amin",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.1.sp,
+            textAlign = TextAlign.Center
+        )
+    }
 }
 
 // --------------------------------------------------
@@ -653,6 +694,7 @@ fun PinScreen(
     var resetPin by remember { mutableStateOf("") }
     var resetConfirm by remember { mutableStateOf("") }
     var generatedRecovery by remember { mutableStateOf<String?>(null) }
+    var revealRecoveryCode by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -694,11 +736,12 @@ fun PinScreen(
                         "برای حساب خود یک رمز امن تعیین کن"
                     else
                         "برای ورود، رمز خود را وارد کن",
-                    color = Muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center
                 )
 
+                if (generatedRecovery == null) {
                 Spacer(Modifier.height(28.dp))
 
                 OutlinedTextField(
@@ -839,15 +882,90 @@ fun PinScreen(
 
                 if (!isSetup) {
                     TextButton(onClick = { showForgot = true }) {
-                        Text("رمز عبور را فراموش کرده‌ام؟", color = NavyLight)
+                        Text("رمز عبور را فراموش کرده‌ام؟", color = MaterialTheme.colorScheme.primary)
                     }
                 }
 
                 Text(
                     text = "امنیت اطلاعات مالی تو برای ما مهم است",
-                    color = Muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp
                 )
+                } else {
+                    Spacer(Modifier.height(22.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.VerifiedUser,
+                                contentDescription = null,
+                                tint = Green,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Text(
+                                "کد بازیابی حساب تو",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "این کد را همین حالا ذخیره کن. اگر رمز ورود را فراموش کنی، فقط با این کد می‌توانی دسترسی را بازیابی کنی. کد را در اختیار دیگران قرار نده.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = if (revealRecoveryCode) generatedRecovery.orEmpty() else "••••-••••-••••",
+                                    modifier = Modifier.weight(1f).background(
+                                        MaterialTheme.colorScheme.background,
+                                        RoundedCornerShape(12.dp)
+                                    ).padding(vertical = 15.dp, horizontal = 8.dp),
+                                    textAlign = TextAlign.Center,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                IconButton(onClick = { revealRecoveryCode = !revealRecoveryCode }) {
+                                    Icon(
+                                        if (revealRecoveryCode) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = if (revealRecoveryCode) "مخفی کردن کد" else "نمایش کد"
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PoolamKoo Recovery Code", generatedRecovery.orEmpty()))
+                                }) {
+                                    Icon(Icons.Filled.ContentCopy, contentDescription = "کپی کد بازیابی", tint = Green)
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    generatedRecovery = null
+                                    revealRecoveryCode = false
+                                    onSuccess()
+                                },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("کد را ذخیره کردم، ورود به برنامه")
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -858,21 +976,6 @@ fun PinScreen(
         ) {
             DeveloperFooter()
         }
-    }
-
-    if (generatedRecovery != null) {
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("کد بازیابی برنامه", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("این کد را حتماً در یک جای امن ذخیره کن. اگر رمز ورود را فراموش کنی، برای بازیابی دسترسی به برنامه به این کد نیاز داری.", fontSize = 13.sp)
-                    Text(generatedRecovery!!, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(14.dp), textAlign = TextAlign.Center, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("کد را در اختیار دیگران قرار نده. این کد فقط همین یک‌بار نمایش داده می‌شود.", color = Red, fontSize = 12.sp)
-                }
-            },
-            confirmButton = { Button(onClick = { generatedRecovery = null; onSuccess() }) { Text("کد را ذخیره کردم") } }
-        )
     }
 
     if (showForgot) {
@@ -978,6 +1081,8 @@ fun MainScreen(
         },
 
         bottomBar = {
+            Column {
+                DeveloperFooter()
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 5.dp
@@ -1018,6 +1123,7 @@ fun MainScreen(
                     label = { Text("تنظیمات") }
                 )
                 }
+            }
         },
 
         floatingActionButton = {
@@ -1102,6 +1208,25 @@ fun TransactionPage(
 ) {
 
     val grouped = transactions.groupBy { it.date }
+    val isDark = MaterialTheme.colorScheme.background == Color(0xFF101A28)
+    val summaryBackground = when {
+        isIncome && isDark -> Color(0xFF173D32)
+        !isIncome && isDark -> Color(0xFF3B252C)
+        isIncome -> Color(0xFFE8F6EF)
+        else -> Color(0xFFFCECEF)
+    }
+    val summaryAccent = when {
+        isIncome && isDark -> Color(0xFF8CE2B9)
+        !isIncome && isDark -> Color(0xFFFF9BA5)
+        isIncome -> Color(0xFF08734F)
+        else -> Color(0xFFB42332)
+    }
+    val summaryText = when {
+        isIncome && isDark -> Color(0xFFD4F7E5)
+        !isIncome && isDark -> Color(0xFFFFDCE0)
+        isIncome -> Color(0xFF176447)
+        else -> Color(0xFF8F2430)
+    }
 
     LazyColumn(
         modifier = modifier
@@ -1119,10 +1244,7 @@ fun TransactionPage(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isIncome)
-                        if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFFE2F5EC) else Color(0xFF173D32)
-                    else
-                        if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFFFCEAEC) else Color(0xFF45252B)
+                    containerColor = summaryBackground
                 )
             ) {
                 Column(
@@ -1139,7 +1261,7 @@ fun TransactionPage(
                             else
                                 Icons.Filled.TrendingDown,
                             contentDescription = null,
-                            tint = if (isIncome) Color(0xFF08734F) else Color(0xFFB42332),
+                            tint = summaryAccent,
                             modifier = Modifier.size(23.dp)
                         )
 
@@ -1150,7 +1272,7 @@ fun TransactionPage(
                                 "مجموع درآمدها"
                             else
                                 "مجموع مخارج",
-                            color = if (isIncome) Color(0xFF176447) else Color(0xFF8F2430),
+                            color = summaryText,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1160,15 +1282,15 @@ fun TransactionPage(
 
                     Text(
                         text = "${formatMoney(transactions.sumOf { it.amount })} تومان",
-                        color = if (isIncome) Color(0xFF075C40) else Color(0xFFB42332),
-                        fontSize = 31.sp,
+                        color = summaryAccent,
+                        fontSize = 34.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
 
                     Spacer(Modifier.height(15.dp))
 
                     HorizontalDivider(
-                        color = (if (isIncome) Color(0xFF16845F) else Color(0xFFB42332)).copy(alpha = 0.22f)
+                        color = summaryAccent.copy(alpha = if (isDark) 0.34f else 0.25f)
                     )
 
                     Spacer(Modifier.height(12.dp))
@@ -1176,7 +1298,7 @@ fun TransactionPage(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "موجودی کل:",
-                            color = if (isIncome) Color(0xFF176447) else Color(0xFF8F2430),
+                            color = summaryText,
                             fontSize = 13.sp
                         )
                         Spacer(Modifier.width(7.dp))
@@ -1259,7 +1381,13 @@ fun TransactionCard(
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    val accent = if (transaction.isIncome) Green else Red
+    val isDarkTheme = MaterialTheme.colorScheme.background == Color(0xFF101A28)
+    val accent = when {
+        transaction.isIncome && isDarkTheme -> Color(0xFF72DDB0)
+        !transaction.isIncome && isDarkTheme -> Color(0xFFFF8794)
+        transaction.isIncome -> Color(0xFF12815F)
+        else -> Color(0xFFC43D4B)
+    }
     val soft = if (transaction.isIncome) GreenSoft else RedSoft
 
     Card(
@@ -1316,7 +1444,7 @@ fun TransactionCard(
                 Text(
                     text = transaction.category,
                     fontSize = 11.sp,
-                    color = Muted
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 if (transaction.description.isNotBlank()) {
@@ -1324,7 +1452,7 @@ fun TransactionCard(
                     Text(
                         text = transaction.description,
                         fontSize = 11.sp,
-                        color = Muted,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
@@ -1333,25 +1461,27 @@ fun TransactionCard(
             Column(
                 horizontalAlignment = Alignment.End
             ) {
-                Text(
-                    text = if (transaction.isIncome) "+"
-                    else "−",
-                    color = accent,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
-                )
-
-                Text(
-                    text = formatMoney(transaction.amount),
-                    color = accent,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (transaction.isIncome) "+" else "−",
+                            color = accent,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 22.sp
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = formatMoney(transaction.amount),
+                            color = accent,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp
+                        )
+                    }
+                }
                 Text(
                     text = "تومان",
-                    color = Muted,
-                    fontSize = 10.sp
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
                 )
             }
 
@@ -1361,7 +1491,7 @@ fun TransactionCard(
                 Icon(
                     Icons.Filled.DeleteOutline,
                     contentDescription = "حذف تراکنش",
-                    tint = Muted,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -1888,7 +2018,7 @@ fun ReportCard(
             Column {
                 Text(
                     text = title,
-                    color = Muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
 
@@ -1927,7 +2057,7 @@ fun SmallReportCard(
         ) {
             Text(
                 text = title,
-                color = Muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
 
@@ -1942,7 +2072,7 @@ fun SmallReportCard(
 
             Text(
                 text = "تومان",
-                color = Muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 10.sp
             )
         }
@@ -2012,7 +2142,7 @@ fun SettingsPage(
 
                     Text(
                         text = "تغییر رنگ‌بندی برنامه",
-                        color = Muted,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.sp
                     )
                 }
@@ -2056,7 +2186,7 @@ fun SettingsPage(
 
                     Text(
                         text = "مدیریت رمز عددی برنامه",
-                        color = Muted,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.sp
                     )
                 }
@@ -2120,7 +2250,7 @@ fun SettingsPage(
 
                     Text(
                         text = "بازگشت به صفحه ورود رمز",
-                        color = Muted,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.sp
                     )
                 }
@@ -2153,7 +2283,7 @@ fun SettingsPage(
                 )
                 Text(
                     text = "نسخه ۱.۰",
-                    color = Muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp
                 )
             }
@@ -2196,7 +2326,7 @@ fun SettingsActionCard(
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
-                Text(subtitle, color = Muted, fontSize = 11.sp)
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
             Icon(Icons.Filled.ChevronLeft, null)
         }
@@ -2240,7 +2370,7 @@ fun CategoryManagerDialog(
                     }
                     DropdownMenu(expanded, { expanded = false }) {
                         icons.forEach { key -> DropdownMenuItem(
-                            text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(key), null); Spacer(Modifier.width(8.dp)); Text(key) } },
+                            text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(key), null); Spacer(Modifier.width(8.dp)); Text(categoryIconLabel(key)) } },
                             onClick = { icon = key; expanded = false }
                         ) }
                     }
@@ -2255,7 +2385,7 @@ fun CategoryManagerDialog(
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(item.name, fontWeight = FontWeight.Medium)
-                                Text(listOfNotNull(if(item.forExpense) "مخارج" else null, if(item.forIncome) "درآمد" else null).joinToString(" و "), color = Muted, fontSize = 10.sp)
+                                Text(listOfNotNull(if(item.forExpense) "مخارج" else null, if(item.forIncome) "درآمد" else null).joinToString(" و "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                             }
                             IconButton(onClick = { onSave(categories.toMutableList().also { it.removeAt(index) }) }) {
                                 Icon(Icons.Filled.DeleteOutline, "حذف", tint = Red)
@@ -2541,7 +2671,7 @@ fun EmptyState(message: String) {
 
         Text(
             text = message,
-            color = Muted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             textAlign = TextAlign.Center
         )
