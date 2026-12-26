@@ -4,8 +4,8 @@
     <application
         android:allowBackup="false"
         android:label="پولام‌کو"
-        android:icon="@drawable/ic_poolamkoo"
-        android:roundIcon="@drawable/ic_poolamkoo"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
@@ -19,5 +19,7 @@
             </intent-filter>
 
         </activity>
+
     </application>
+
 </manifest>
