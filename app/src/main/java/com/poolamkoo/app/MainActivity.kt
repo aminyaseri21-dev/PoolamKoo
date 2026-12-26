@@ -4,10 +4,14 @@ import android.app.DatePickerDialog
 import android.content.Context
 import android.os.Bundle
 import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -228,6 +232,84 @@ fun persianDate(date: String): String {
 }
 
 // --------------------------------------------------
+// CUSTOM CATEGORIES
+// --------------------------------------------------
+
+data class CustomCategory(
+    val name: String,
+    val forExpense: Boolean,
+    val forIncome: Boolean,
+    val icon: String
+)
+
+object CategoryStorage {
+    private const val PREFS = "poolamkoo_preferences"
+    private const val KEY = "custom_categories_v1"
+
+    fun load(context: Context): List<CustomCategory> {
+        return try {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY, "[]") ?: "[]"
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { i ->
+                val item = array.optJSONObject(i) ?: return@mapNotNull null
+                CustomCategory(
+                    name = item.optString("name"),
+                    forExpense = item.optBoolean("expense"),
+                    forIncome = item.optBoolean("income"),
+                    icon = item.optString("icon", "Category")
+                ).takeIf { it.name.isNotBlank() && (it.forExpense || it.forIncome) }
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    fun save(context: Context, categories: List<CustomCategory>) {
+        val array = JSONArray()
+        categories.forEach { category ->
+            array.put(JSONObject().apply {
+                put("name", category.name)
+                put("expense", category.forExpense)
+                put("income", category.forIncome)
+                put("icon", category.icon)
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY, array.toString()).apply()
+    }
+}
+
+fun categoryIcon(key: String): androidx.compose.ui.graphics.vector.ImageVector = when (key) {
+    "Restaurant" -> Icons.Filled.Restaurant
+    "ShoppingCart" -> Icons.Filled.ShoppingCart
+    "DirectionsCar" -> Icons.Filled.DirectionsCar
+    "Home" -> Icons.Filled.Home
+    "School" -> Icons.Filled.School
+    "MedicalServices" -> Icons.Filled.MedicalServices
+    "SportsEsports" -> Icons.Filled.SportsEsports
+    "Work" -> Icons.Filled.Work
+    "Savings" -> Icons.Filled.Savings
+    "CardGiftcard" -> Icons.Filled.CardGiftcard
+    "FitnessCenter" -> Icons.Filled.FitnessCenter
+    else -> Icons.Filled.Category
+}
+
+fun defaultCategories(isIncome: Boolean): List<CustomCategory> = if (isIncome) listOf(
+    CustomCategory("حقوق", false, true, "Work"),
+    CustomCategory("فروش", false, true, "ShoppingCart"),
+    CustomCategory("هدیه", false, true, "CardGiftcard"),
+    CustomCategory("سرمایه‌گذاری", false, true, "Savings"),
+    CustomCategory("سایر", false, true, "Category")
+) else listOf(
+    CustomCategory("خوراک", true, false, "Restaurant"),
+    CustomCategory("حمل‌ونقل", true, false, "DirectionsCar"),
+    CustomCategory("خرید", true, false, "ShoppingCart"),
+    CustomCategory("قبوض", true, false, "Home"),
+    CustomCategory("سلامت", true, false, "MedicalServices"),
+    CustomCategory("تفریح", true, false, "SportsEsports"),
+    CustomCategory("سایر", true, false, "Category")
+)
+
+// --------------------------------------------------
 // PIN SECURITY
 // --------------------------------------------------
 
@@ -292,6 +374,39 @@ object PinSecurity {
             false
         }
     }
+
+
+    private const val RECOVERY_SALT = "recovery_salt"
+    private const val RECOVERY_HASH = "recovery_hash"
+
+    private fun recoveryHash(code: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(code.filter { it.isLetterOrDigit() }.uppercase().toCharArray(), salt, 160000, 256)
+        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    }
+
+    fun hasRecoveryCode(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(RECOVERY_HASH)
+
+    fun createRecoveryCode(context: Context): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val random = SecureRandom()
+        val raw = (1..12).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
+        val salt = ByteArray(16).also { random.nextBytes(it) }
+        val hashed = recoveryHash(raw, salt)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(RECOVERY_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+            .putString(RECOVERY_HASH, Base64.encodeToString(hashed, Base64.NO_WRAP))
+            .apply()
+        return raw.chunked(4).joinToString("-")
+    }
+
+    fun verifyRecoveryCode(context: Context, code: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return try {
+            val salt = Base64.decode(prefs.getString(RECOVERY_SALT, null) ?: return false, Base64.NO_WRAP)
+            val saved = Base64.decode(prefs.getString(RECOVERY_HASH, null) ?: return false, Base64.NO_WRAP)
+            MessageDigest.isEqual(saved, recoveryHash(code, salt))
+        } catch (_: Exception) { false }
+    }
 }
 
 // --------------------------------------------------
@@ -354,6 +469,7 @@ fun PoolamKooApp() {
     var darkMode by remember {
         mutableStateOf(preferences.getBoolean("dark_mode", false))
     }
+    var customCategories by remember { mutableStateOf(CategoryStorage.load(context)) }
 
     val colors = if (darkMode) {
         darkColorScheme(
@@ -400,6 +516,11 @@ fun PoolamKooApp() {
                         scope.launch { dao.delete(item) }
                     },
                     darkMode = darkMode,
+                    customCategories = customCategories,
+                    onCategoriesChange = {
+                        customCategories = it
+                        CategoryStorage.save(context, it)
+                    },
                     onDarkModeChange = {
                         darkMode = it
                         preferences.edit()
@@ -472,58 +593,43 @@ fun AmountText(
     )
 }
 
-// موجودی با علامت در انتهای عدد؛ اندازه عدد بدون تغییر می‌ماند.
+// علامت مثبت/منفی قبل از مبلغ و با تأکید بصری بیشتر نمایش داده می‌شود.
 @Composable
 fun BalanceAmountText(
     amount: Long,
     size: androidx.compose.ui.unit.TextUnit = 20.sp
 ) {
-    val isPositive = amount >= 0L
-    val amountColor = if (isPositive) Green else Red
+    val positive = amount >= 0L
+    val amountColor = if (positive) Color(0xFF16845F) else Color(0xFFC62838)
     val absoluteAmount = if (amount == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(amount)
-    val formatted = formatMoney(absoluteAmount).replace(',', '.')
-
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = formatted,
+            text = if (positive) "+" else "−",
+            color = amountColor,
+            fontSize = (size.value + 4).sp,
+            fontWeight = FontWeight.Black
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = formatMoney(absoluteAmount),
             color = amountColor,
             fontSize = size,
             fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = if (isPositive) "+" else "−",
-            color = amountColor,
-            fontSize = size,
-            fontWeight = FontWeight.ExtraBold
-        )
         Spacer(Modifier.width(5.dp))
-        Text(
-            text = "تومان",
-            color = amountColor,
-            fontSize = (size.value - 7).sp,
-            fontWeight = FontWeight.Medium
-        )
+        Text("تومان", color = amountColor, fontSize = (size.value - 7).sp)
     }
 }
 
 @Composable
 fun DeveloperFooter() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(vertical = 7.dp, horizontal = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "Developed by Amin",
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.35.sp
-        )
-    }
+    Text(
+        text = "Developed by Amin",
+        color = Muted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.25.sp
+    )
 }
 
 // --------------------------------------------------
@@ -542,6 +648,11 @@ fun PinScreen(
     var showPin by remember { mutableStateOf(false) }
     var showConfirmPin by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var showForgot by remember { mutableStateOf(false) }
+    var recoveryCode by remember { mutableStateOf("") }
+    var resetPin by remember { mutableStateOf("") }
+    var resetConfirm by remember { mutableStateOf("") }
+    var generatedRecovery by remember { mutableStateOf<String?>(null) }
 
     Box(
         modifier = Modifier
@@ -700,7 +811,7 @@ fun PinScreen(
 
                             isSetup -> {
                                 PinSecurity.savePin(context, pin)
-                                onSuccess()
+                                generatedRecovery = PinSecurity.createRecoveryCode(context)
                             }
 
                             PinSecurity.verify(context, pin) -> {
@@ -726,6 +837,12 @@ fun PinScreen(
 
                 Spacer(Modifier.height(14.dp))
 
+                if (!isSetup) {
+                    TextButton(onClick = { showForgot = true }) {
+                        Text("رمز عبور را فراموش کرده‌ام؟", color = NavyLight)
+                    }
+                }
+
                 Text(
                     text = "امنیت اطلاعات مالی تو برای ما مهم است",
                     color = Muted,
@@ -742,6 +859,55 @@ fun PinScreen(
             DeveloperFooter()
         }
     }
+
+    if (generatedRecovery != null) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("کد بازیابی برنامه", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("این کد را حتماً در یک جای امن ذخیره کن. اگر رمز ورود را فراموش کنی، برای بازیابی دسترسی به برنامه به این کد نیاز داری.", fontSize = 13.sp)
+                    Text(generatedRecovery!!, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(14.dp), textAlign = TextAlign.Center, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("کد را در اختیار دیگران قرار نده. این کد فقط همین یک‌بار نمایش داده می‌شود.", color = Red, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { Button(onClick = { generatedRecovery = null; onSuccess() }) { Text("کد را ذخیره کردم") } }
+        )
+    }
+
+    if (showForgot) {
+        AlertDialog(
+            onDismissRequest = { showForgot = false },
+            title = { Text("بازیابی رمز ورود", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("کد بازیابی‌ای را که هنگام راه‌اندازی یا از تنظیمات ساخته‌ای وارد کن.", fontSize = 13.sp)
+                    OutlinedTextField(recoveryCode, { recoveryCode = it.uppercase(); error = "" }, modifier = Modifier.fillMaxWidth(), label = { Text("کد بازیابی") }, singleLine = true)
+                    PinField(resetPin, { resetPin = it; error = "" }, "رمز جدید", false, {})
+                    PinField(resetConfirm, { resetConfirm = it; error = "" }, "تکرار رمز جدید", false, {})
+                    if (error.isNotBlank()) Text(error, color = Red, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    when {
+                        !PinSecurity.verifyRecoveryCode(context, recoveryCode) -> error = "کد بازیابی معتبر نیست"
+                        resetPin.length !in 4..12 || !normalizeDigits(resetPin).all { it.isDigit() } -> error = "رمز جدید باید بین ۴ تا ۱۲ رقم باشد"
+                        resetPin != resetConfirm -> error = "تکرار رمز جدید یکسان نیست"
+                        else -> {
+                            PinSecurity.savePin(context, resetPin)
+                            showForgot = false
+                            recoveryCode = ""
+                            resetPin = ""
+                            resetConfirm = ""
+                            generatedRecovery = PinSecurity.createRecoveryCode(context)
+                        }
+                    }
+                }) { Text("بازیابی و تغییر رمز") }
+            },
+            dismissButton = { TextButton(onClick = { showForgot = false }) { Text("انصراف") } }
+        )
+    }
 }
 
 // --------------------------------------------------
@@ -754,6 +920,8 @@ fun MainScreen(
     onAdd: (MoneyTransaction) -> Unit,
     onDelete: (MoneyTransaction) -> Unit,
     darkMode: Boolean,
+    customCategories: List<CustomCategory>,
+    onCategoriesChange: (List<CustomCategory>) -> Unit,
     onDarkModeChange: (Boolean) -> Unit,
     onLock: () -> Unit
 ) {
@@ -810,49 +978,46 @@ fun MainScreen(
         },
 
         bottomBar = {
-            Column {
-                DeveloperFooter()
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 5.dp
                 ) {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        icon = {
-                            Icon(Icons.Filled.ReceiptLong, null)
-                        },
-                        label = { Text("مخارج‌ها") }
-                    )
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = {
+                        Icon(Icons.Filled.ReceiptLong, null)
+                    },
+                    label = { Text("مخارج‌ها") }
+                )
 
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = {
-                            Icon(Icons.Filled.Payments, null)
-                        },
-                        label = { Text("درآمدها") }
-                    )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = {
+                        Icon(Icons.Filled.Payments, null)
+                    },
+                    label = { Text("درآمدها") }
+                )
 
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        icon = {
-                            Icon(Icons.Filled.BarChart, null)
-                        },
-                        label = { Text("گزارش‌ها") }
-                    )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = {
+                        Icon(Icons.Filled.BarChart, null)
+                    },
+                    label = { Text("گزارش‌ها") }
+                )
 
-                    NavigationBarItem(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        icon = {
-                            Icon(Icons.Filled.Settings, null)
-                        },
-                        label = { Text("تنظیمات") }
-                    )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    icon = {
+                        Icon(Icons.Filled.Settings, null)
+                    },
+                    label = { Text("تنظیمات") }
+                )
                 }
-            }
         },
 
         floatingActionButton = {
@@ -902,6 +1067,8 @@ fun MainScreen(
             3 -> SettingsPage(
                 modifier = Modifier.padding(padding),
                 darkMode = darkMode,
+                customCategories = customCategories,
+                onCategoriesChange = onCategoriesChange,
                 onDarkModeChange = onDarkModeChange,
                 onLock = onLock
             )
@@ -911,6 +1078,7 @@ fun MainScreen(
     if (showAddDialog) {
         AddTransactionDialog(
             isIncome = addIncome,
+            customCategories = customCategories,
             onDismiss = { showAddDialog = false },
             onSave = {
                 onAdd(it)
@@ -952,9 +1120,9 @@ fun TransactionPage(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = if (isIncome)
-                        Color(0xFF176D59)
+                        if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFFE2F5EC) else Color(0xFF173D32)
                     else
-                        Navy
+                        if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFFFCEAEC) else Color(0xFF45252B)
                 )
             ) {
                 Column(
@@ -971,7 +1139,7 @@ fun TransactionPage(
                             else
                                 Icons.Filled.TrendingDown,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = if (isIncome) Color(0xFF08734F) else Color(0xFFB42332),
                             modifier = Modifier.size(23.dp)
                         )
 
@@ -982,8 +1150,9 @@ fun TransactionPage(
                                 "مجموع درآمدها"
                             else
                                 "مجموع مخارج",
-                            color = Color(0xFFE0E9F1),
-                            fontSize = 14.sp
+                            color = if (isIncome) Color(0xFF176447) else Color(0xFF8F2430),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -991,15 +1160,15 @@ fun TransactionPage(
 
                     Text(
                         text = "${formatMoney(transactions.sumOf { it.amount })} تومان",
-                        color = Color.White,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.Bold
+                        color = if (isIncome) Color(0xFF075C40) else Color(0xFFB42332),
+                        fontSize = 31.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
 
                     Spacer(Modifier.height(15.dp))
 
                     HorizontalDivider(
-                        color = Color.White.copy(alpha = 0.2f)
+                        color = (if (isIncome) Color(0xFF16845F) else Color(0xFFB42332)).copy(alpha = 0.22f)
                     )
 
                     Spacer(Modifier.height(12.dp))
@@ -1007,7 +1176,7 @@ fun TransactionPage(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "موجودی کل:",
-                            color = Color(0xFFD8EDE5),
+                            color = if (isIncome) Color(0xFF176447) else Color(0xFF8F2430),
                             fontSize = 13.sp
                         )
                         Spacer(Modifier.width(7.dp))
@@ -1232,6 +1401,7 @@ fun TransactionCard(
 @Composable
 fun AddTransactionDialog(
     isIncome: Boolean,
+    customCategories: List<CustomCategory>,
     onDismiss: () -> Unit,
     onSave: (MoneyTransaction) -> Unit
 ) {
@@ -1252,10 +1422,8 @@ fun AddTransactionDialog(
 
     var expanded by remember { mutableStateOf(false) }
 
-    val categories = if (isIncome) {
-        listOf("حقوق", "فروش", "هدیه", "سرمایه‌گذاری", "سایر")
-    } else {
-        listOf("خوراک", "حمل‌ونقل", "خرید", "قبوض", "سلامت", "تفریح", "سایر")
+    val categories = defaultCategories(isIncome) + customCategories.filter {
+        if (isIncome) it.forIncome else it.forExpense
     }
 
     AlertDialog(
@@ -1331,9 +1499,15 @@ fun AddTransactionDialog(
                     ) {
                         categories.forEach { item ->
                             DropdownMenuItem(
-                                text = { Text(item) },
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(categoryIcon(item.icon), null, modifier = Modifier.size(19.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(item.name)
+                                    }
+                                },
                                 onClick = {
-                                    category = item
+                                    category = item.name
                                     expanded = false
                                 }
                             )
@@ -1783,15 +1957,20 @@ fun SmallReportCard(
 fun SettingsPage(
     modifier: Modifier = Modifier,
     darkMode: Boolean,
+    customCategories: List<CustomCategory>,
+    onCategoriesChange: (List<CustomCategory>) -> Unit,
     onDarkModeChange: (Boolean) -> Unit,
     onLock: () -> Unit
 ) {
 
     var showChangePin by remember { mutableStateOf(false) }
+    var showCategoryManager by remember { mutableStateOf(false) }
+    var showRecoveryManager by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
@@ -1893,6 +2072,22 @@ fun SettingsPage(
             }
         }
 
+        SettingsActionCard(
+            icon = Icons.Filled.Category,
+            tint = NavyLight,
+            title = "مدیریت دسته‌بندی‌ها",
+            subtitle = "ساخت و شخصی‌سازی دسته‌بندی درآمد و مخارج",
+            onClick = { showCategoryManager = true }
+        )
+
+        SettingsActionCard(
+            icon = Icons.Filled.Key,
+            tint = Color(0xFFB7791F),
+            title = "ساخت کد بازیابی جدید",
+            subtitle = "برای مواقعی که رمز ورود را فراموش می‌کنی",
+            onClick = { showRecoveryManager = true }
+        )
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(19.dp),
@@ -1939,7 +2134,9 @@ fun SettingsPage(
             }
         }
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(8.dp))
+
+        DeveloperFooter()
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1963,12 +2160,157 @@ fun SettingsPage(
         }
     }
 
+    if (showCategoryManager) {
+        CategoryManagerDialog(
+            categories = customCategories,
+            onSave = onCategoriesChange,
+            onDismiss = { showCategoryManager = false }
+        )
+    }
+
+    if (showRecoveryManager) {
+        RecoveryCodeSettingsDialog(onDismiss = { showRecoveryManager = false })
+    }
+
     if (showChangePin) {
         ChangePinDialog(
             onDismiss = { showChangePin = false },
             onSuccess = { showChangePin = false }
         )
     }
+}
+
+@Composable
+fun SettingsActionCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingsIcon(icon, tint)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(subtitle, color = Muted, fontSize = 11.sp)
+            }
+            Icon(Icons.Filled.ChevronLeft, null)
+        }
+    }
+}
+
+@Composable
+fun CategoryManagerDialog(
+    categories: List<CustomCategory>,
+    onSave: (List<CustomCategory>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var forExpense by remember { mutableStateOf(true) }
+    var forIncome by remember { mutableStateOf(false) }
+    var icon by remember { mutableStateOf("Category") }
+    var error by remember { mutableStateOf("") }
+    val icons = listOf("Category", "Restaurant", "ShoppingCart", "DirectionsCar", "Home", "School", "MedicalServices", "SportsEsports", "Work", "Savings", "CardGiftcard", "FitnessCenter")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("مدیریت دسته‌بندی‌ها", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(name, { name = it; error = "" }, modifier = Modifier.fillMaxWidth(), label = { Text("نام دسته‌بندی") }, singleLine = true)
+                Text("این دسته‌بندی در کدام بخش نمایش داده شود؟", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = forExpense, onCheckedChange = { forExpense = it })
+                    Text("مخارج")
+                    Spacer(Modifier.width(16.dp))
+                    Checkbox(checked = forIncome, onCheckedChange = { forIncome = it })
+                    Text("درآمد")
+                }
+                Text("آیکون دسته‌بندی", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(categoryIcon(icon), null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(when(icon) { "Restaurant" -> "خوراک"; "ShoppingCart" -> "خرید"; "DirectionsCar" -> "حمل‌ونقل"; "Home" -> "خانه و قبوض"; "School" -> "آموزش"; "MedicalServices" -> "سلامت"; "SportsEsports" -> "تفریح"; "Work" -> "کار"; "Savings" -> "پس‌انداز"; "CardGiftcard" -> "هدیه"; "FitnessCenter" -> "ورزش"; else -> "عمومی" })
+                        Spacer(Modifier.weight(1f)); Icon(Icons.Filled.ArrowDropDown, null)
+                    }
+                    DropdownMenu(expanded, { expanded = false }) {
+                        icons.forEach { key -> DropdownMenuItem(
+                            text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(key), null); Spacer(Modifier.width(8.dp)); Text(key) } },
+                            onClick = { icon = key; expanded = false }
+                        ) }
+                    }
+                }
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                if (categories.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("دسته‌بندی‌های ساخته‌شده", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    categories.forEachIndexed { index, item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(categoryIcon(item.icon), null, tint = Green)
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(item.name, fontWeight = FontWeight.Medium)
+                                Text(listOfNotNull(if(item.forExpense) "مخارج" else null, if(item.forIncome) "درآمد" else null).joinToString(" و "), color = Muted, fontSize = 10.sp)
+                            }
+                            IconButton(onClick = { onSave(categories.toMutableList().also { it.removeAt(index) }) }) {
+                                Icon(Icons.Filled.DeleteOutline, "حذف", tint = Red)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                when {
+                    name.isBlank() -> error = "نام دسته‌بندی را وارد کن"
+                    !forExpense && !forIncome -> error = "حداقل یکی از دو بخش را انتخاب کن"
+                    (defaultCategories(true) + defaultCategories(false)).any { it.name.equals(name.trim(), true) } -> error = "این نام از قبل در دسته‌بندی‌های پیش‌فرض وجود دارد"
+                    categories.any { it.name.equals(name.trim(), true) } -> error = "این دسته‌بندی قبلاً ساخته شده است"
+                    else -> { onSave(categories + CustomCategory(name.trim(), forExpense, forIncome, icon)); name = ""; error = "" }
+                }
+            }) { Text("افزودن دسته‌بندی") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+    )
+}
+
+@Composable
+fun RecoveryCodeSettingsDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var pin by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (code == null) "ساخت کد بازیابی" else "کد بازیابی جدید", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (code == null) {
+                    Text("برای ساخت کد جدید، ابتدا رمز فعلی را وارد کن. کد قبلی پس از ساخت کد جدید باطل می‌شود.", fontSize = 13.sp)
+                    PinField(pin, { pin = it; error = "" }, "رمز فعلی", false, {})
+                    if (error.isNotBlank()) Text(error, color = Red, fontSize = 12.sp)
+                } else {
+                    Text("کد بازیابی را در جای امنی ذخیره کن. این کد فقط همین یک‌بار نمایش داده می‌شود.", fontSize = 13.sp)
+                    Text(code!!, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(14.dp), textAlign = TextAlign.Center, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("این کد را در اختیار دیگران قرار نده. در صورت فراموشی رمز ورود، برای بازیابی دسترسی به برنامه به این کد نیاز داری.", color = Red, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            if (code == null) Button(onClick = {
+                if (!PinSecurity.verify(context, pin)) error = "رمز فعلی اشتباه است"
+                else code = PinSecurity.createRecoveryCode(context)
+            }) { Text("تأیید و ساخت کد") }
+            else Button(onClick = onDismiss) { Text("کد را ذخیره کردم") }
+        },
+        dismissButton = { if (code == null) TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
 }
 
 @Composable
