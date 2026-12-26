@@ -41,6 +41,8 @@ import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.LocalDate
+import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.crypto.SecretKeyFactory
@@ -470,6 +472,60 @@ fun AmountText(
     )
 }
 
+// موجودی با علامت در انتهای عدد؛ اندازه عدد بدون تغییر می‌ماند.
+@Composable
+fun BalanceAmountText(
+    amount: Long,
+    size: androidx.compose.ui.unit.TextUnit = 20.sp
+) {
+    val isPositive = amount >= 0L
+    val amountColor = if (isPositive) Green else Red
+    val absoluteAmount = if (amount == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(amount)
+    val formatted = formatMoney(absoluteAmount).replace(',', '.')
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = formatted,
+            color = amountColor,
+            fontSize = size,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = if (isPositive) "+" else "−",
+            color = amountColor,
+            fontSize = size,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = "تومان",
+            color = amountColor,
+            fontSize = (size.value - 7).sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+fun DeveloperFooter() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(vertical = 7.dp, horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "Developed by Amin",
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.35.sp
+        )
+    }
+}
+
 // --------------------------------------------------
 // PIN SCREEN
 // --------------------------------------------------
@@ -677,6 +733,14 @@ fun PinScreen(
                 )
             }
         }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+        ) {
+            DeveloperFooter()
+        }
     }
 }
 
@@ -746,45 +810,48 @@ fun MainScreen(
         },
 
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 5.dp
-            ) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = {
-                        Icon(Icons.Filled.ReceiptLong, null)
-                    },
-                    label = { Text("مخارج‌ها") }
-                )
+            Column {
+                DeveloperFooter()
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 5.dp
+                ) {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = {
+                            Icon(Icons.Filled.ReceiptLong, null)
+                        },
+                        label = { Text("مخارج‌ها") }
+                    )
 
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = {
-                        Icon(Icons.Filled.Payments, null)
-                    },
-                    label = { Text("درآمدها") }
-                )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        icon = {
+                            Icon(Icons.Filled.Payments, null)
+                        },
+                        label = { Text("درآمدها") }
+                    )
 
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = {
-                        Icon(Icons.Filled.BarChart, null)
-                    },
-                    label = { Text("گزارش‌ها") }
-                )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = {
+                            Icon(Icons.Filled.BarChart, null)
+                        },
+                        label = { Text("گزارش‌ها") }
+                    )
 
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    icon = {
-                        Icon(Icons.Filled.Settings, null)
-                    },
-                    label = { Text("تنظیمات") }
-                )
+                    NavigationBarItem(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        icon = {
+                            Icon(Icons.Filled.Settings, null)
+                        },
+                        label = { Text("تنظیمات") }
+                    )
+                }
             }
         },
 
@@ -937,11 +1004,15 @@ fun TransactionPage(
 
                     Spacer(Modifier.height(12.dp))
 
-                    Text(
-                        text = "موجودی کل: ${formatMoney(balance)} تومان",
-                        color = Color(0xFFD8EDE5),
-                        fontSize = 13.sp
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "موجودی کل:",
+                            color = Color(0xFFD8EDE5),
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        BalanceAmountText(balance, 13.sp)
+                    }
                 }
             }
         }
@@ -1372,6 +1443,30 @@ fun ReportPage(
 ) {
 
     val today = LocalDate.now()
+    val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SATURDAY))
+    val weekEnd = weekStart.plusDays(6)
+
+    // شروع سال شمسی را با تبدیل تاریخ پیدا می‌کنیم تا گزارش سال با تقویم برنامه هماهنگ باشد.
+    val jalaliToday = gregorianToJalali(today.year, today.monthValue, today.dayOfMonth)
+    val jalaliYearStartGregorianYear = if (jalaliToday.second >= 10) today.year else today.year - 1
+    val jalaliYearStart = (jalaliYearStartGregorianYear - 1..jalaliYearStartGregorianYear + 1)
+        .flatMap { year -> (19..22).map { day -> LocalDate.of(year, 3, day) } }
+        .firstOrNull { date ->
+            val j = gregorianToJalali(date.year, date.monthValue, date.dayOfMonth)
+            j.second == 1 && j.third == 1
+        } ?: LocalDate.of(jalaliYearStartGregorianYear, 3, 21)
+    val jalaliYearEnd = jalaliYearStart.plusYears(1).minusDays(1)
+
+    fun expenseInRange(start: LocalDate, end: LocalDate): Long =
+        transactions.filter { item ->
+            !item.isIncome && runCatching { LocalDate.parse(item.date) }
+                .getOrNull()?.let { !it.isBefore(start) && !it.isAfter(end) } == true
+        }.sumOf { it.amount }
+
+    val todayExpense = expenseInRange(today, today)
+    val weekExpense = expenseInRange(weekStart, weekEnd)
+    val yearExpense = expenseInRange(jalaliYearStart, jalaliYearEnd)
+
     val monthPrefix = today.format(
         DateTimeFormatter.ofPattern("yyyy-MM")
     )
@@ -1438,8 +1533,44 @@ fun ReportPage(
             ReportCard(
                 title = "موجودی کل",
                 amount = income - expense,
-                color = NavyLight,
-                icon = Icons.Filled.AccountBalanceWallet
+                color = if (income - expense >= 0) Green else Red,
+                icon = Icons.Filled.AccountBalanceWallet,
+                signedBalance = true
+            )
+        }
+
+        item {
+            Spacer(Modifier.height(5.dp))
+            SectionTitle(
+                title = "گزارش مخارج دوره‌ای",
+                subtitle = "هزینه‌های امروز، هفته و سال جاری"
+            )
+        }
+
+        item {
+            ReportCard(
+                title = "مخارج امروز",
+                amount = todayExpense,
+                color = Red,
+                icon = Icons.Filled.Today
+            )
+        }
+
+        item {
+            ReportCard(
+                title = "مخارج این هفته",
+                amount = weekExpense,
+                color = Red,
+                icon = Icons.Filled.DateRange
+            )
+        }
+
+        item {
+            ReportCard(
+                title = "مخارج امسال",
+                amount = yearExpense,
+                color = Red,
+                icon = Icons.Filled.CalendarMonth
             )
         }
 
@@ -1546,7 +1677,8 @@ fun ReportCard(
     title: String,
     amount: Long,
     color: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    signedBalance: Boolean = false
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1588,11 +1720,15 @@ fun ReportCard(
 
                 Spacer(Modifier.height(5.dp))
 
-                AmountText(
-                    amount = amount,
-                    color = color,
-                    size = 19.sp
-                )
+                if (signedBalance) {
+                    BalanceAmountText(amount, 19.sp)
+                } else {
+                    AmountText(
+                        amount = amount,
+                        color = color,
+                        size = 19.sp
+                    )
+                }
             }
         }
     }
