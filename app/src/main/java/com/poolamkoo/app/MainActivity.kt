@@ -1,15 +1,17 @@
-
 package com.poolamkoo.app
 
 import android.app.DatePickerDialog
-import android.os.Bundle
 import android.content.Context
+import android.os.Bundle
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -18,24 +20,35 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
-// ---------------- DATABASE ----------------
+// --------------------------------------------------
+// DATABASE
+// --------------------------------------------------
 
 @Entity(tableName = "transactions")
 data class MoneyTransaction(
@@ -77,7 +90,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
 
     companion object {
-
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -95,32 +107,21 @@ abstract class AppDatabase : RoomDatabase() {
     }
 }
 
-// ---------------- NUMBER FORMAT ----------------
+// --------------------------------------------------
+// NUMBER HELPERS
+// --------------------------------------------------
 
 fun persianNumber(value: String): String {
-
     val english = "0123456789"
     val persian = "۰۱۲۳۴۵۶۷۸۹"
 
     return value.map {
         val index = english.indexOf(it)
-
-        if (index >= 0) {
-            persian[index]
-        } else {
-            it
-        }
+        if (index >= 0) persian[index] else it
     }.joinToString("")
 }
 
-fun formatMoney(value: Long): String {
-    return persianNumber(
-        String.format(Locale.US, "%,d", value)
-    )
-}
-
 fun normalizeDigits(value: String): String {
-
     return value.map {
         when (it) {
             in '۰'..'۹' ->
@@ -134,7 +135,28 @@ fun normalizeDigits(value: String): String {
     }.joinToString("")
 }
 
-// ---------------- GREGORIAN TO JALALI ----------------
+fun formatMoney(value: Long): String {
+    return persianNumber(String.format(Locale.US, "%,d", value))
+}
+
+fun formatAmountInput(value: String): String {
+    val digits = normalizeDigits(value).filter { it.isDigit() }
+    if (digits.isEmpty()) return ""
+    val number = digits.toLongOrNull() ?: return digits
+    return String.format(Locale.US, "%,d", number)
+        .replace(",", "٬")
+        .let { persianNumber(it) }
+}
+
+fun amountToLong(value: String): Long? {
+    val digits = normalizeDigits(value)
+        .filter { it.isDigit() }
+    return digits.toLongOrNull()
+}
+
+// --------------------------------------------------
+// GREGORIAN TO JALALI
+// --------------------------------------------------
 
 fun gregorianToJalali(
     gy: Int,
@@ -158,11 +180,8 @@ fun gregorianToJalali(
             monthDays[gm - 1]
 
     var jy = -1595 + 33 * (days / 12053)
-
     days %= 12053
-
     jy += 4 * (days / 1461)
-
     days %= 1461
 
     if (days > 365) {
@@ -185,11 +204,8 @@ fun gregorianToJalali(
 }
 
 fun persianDate(date: String): String {
-
     return try {
-
         val localDate = LocalDate.parse(date)
-
         val (year, month, day) = gregorianToJalali(
             localDate.year,
             localDate.monthValue,
@@ -204,13 +220,14 @@ fun persianDate(date: String): String {
                 day
             )
         )
-
     } catch (_: Exception) {
         date
     }
 }
 
-// ---------------- PIN SECURITY ----------------
+// --------------------------------------------------
+// PIN SECURITY
+// --------------------------------------------------
 
 object PinSecurity {
 
@@ -218,17 +235,9 @@ object PinSecurity {
     private const val SALT = "pin_salt"
     private const val HASH = "pin_hash"
 
-    private fun normalize(pin: String): String {
-        return normalizeDigits(pin)
-    }
-
-    private fun hash(
-        pin: String,
-        salt: ByteArray
-    ): ByteArray {
-
+    private fun hash(pin: String, salt: ByteArray): ByteArray {
         val spec = PBEKeySpec(
-            normalize(pin).toCharArray(),
+            normalizeDigits(pin).toCharArray(),
             salt,
             120000,
             256
@@ -241,20 +250,14 @@ object PinSecurity {
     }
 
     fun hasPin(context: Context): Boolean {
-
         return context.getSharedPreferences(
             PREFS,
             Context.MODE_PRIVATE
         ).contains(HASH)
     }
 
-    fun savePin(
-        context: Context,
-        pin: String
-    ) {
-
+    fun savePin(context: Context, pin: String) {
         val salt = ByteArray(16)
-
         SecureRandom().nextBytes(salt)
 
         val hashed = hash(pin, salt)
@@ -263,59 +266,35 @@ object PinSecurity {
             PREFS,
             Context.MODE_PRIVATE
         ).edit()
-            .putString(
-                SALT,
-                android.util.Base64.encodeToString(salt, 0)
-            )
-            .putString(
-                HASH,
-                android.util.Base64.encodeToString(hashed, 0)
-            )
+            .putString(SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+            .putString(HASH, Base64.encodeToString(hashed, Base64.NO_WRAP))
             .apply()
     }
 
-    fun verify(
-        context: Context,
-        pin: String
-    ): Boolean {
-
+    fun verify(context: Context, pin: String): Boolean {
         val prefs = context.getSharedPreferences(
             PREFS,
             Context.MODE_PRIVATE
         )
 
-        val saltText = prefs.getString(SALT, null)
-            ?: return false
-
-        val hashText = prefs.getString(HASH, null)
-            ?: return false
+        val saltText = prefs.getString(SALT, null) ?: return false
+        val hashText = prefs.getString(HASH, null) ?: return false
 
         return try {
-
-            val salt = android.util.Base64.decode(
-                saltText,
-                0
-            )
-
-            val savedHash = android.util.Base64.decode(
-                hashText,
-                0
-            )
-
+            val salt = Base64.decode(saltText, Base64.NO_WRAP)
+            val savedHash = Base64.decode(hashText, Base64.NO_WRAP)
             val enteredHash = hash(pin, salt)
 
-            java.security.MessageDigest.isEqual(
-                savedHash,
-                enteredHash
-            )
-
+            MessageDigest.isEqual(savedHash, enteredHash)
         } catch (_: Exception) {
             false
         }
     }
 }
 
-// ---------------- ACTIVITY ----------------
+// --------------------------------------------------
+// ACTIVITY
+// --------------------------------------------------
 
 class MainActivity : ComponentActivity() {
 
@@ -328,286 +307,382 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// ---------------- COLORS ----------------
+// --------------------------------------------------
+// COLORS
+// --------------------------------------------------
 
-private val Navy = Color(0xFF172D4B)
-private val Green = Color(0xFF20B98A)
-private val BackgroundLight = Color(0xFFF3F6F8)
-private val SurfaceLight = Color(0xFFFFFFFF)
-private val TextDark = Color(0xFF192B40)
-private val Red = Color(0xFFE45D65)
+private val Navy = Color(0xFF203653)
+private val NavyLight = Color(0xFF304D70)
+private val Green = Color(0xFF159B78)
+private val GreenSoft = Color(0xFFE1F4ED)
+private val Red = Color(0xFFD65B64)
+private val RedSoft = Color(0xFFFBEAEC)
+private val BackgroundLight = Color(0xFFF2F5F8)
+private val SurfaceLight = Color(0xFFFCFDFE)
+private val TextDark = Color(0xFF1D2B3C)
+private val Muted = Color(0xFF788696)
 
-// ---------------- APP ----------------
+// --------------------------------------------------
+// APP ROOT
+// --------------------------------------------------
 
 @Composable
 fun PoolamKooApp() {
 
     val context = LocalContext.current
-
-    val database = remember {
-        AppDatabase.get(context)
-    }
-
+    val database = remember { AppDatabase.get(context) }
     val dao = database.transactionDao()
-
     val scope = rememberCoroutineScope()
 
     val transactions by dao.getAll()
         .collectAsState(initial = emptyList())
 
-    // صفحه قفل در اولین اجرای برنامه نیز نمایش داده می‌شود.
-    var unlocked by remember {
-        mutableStateOf(false)
-    }
-
+    var unlocked by remember { mutableStateOf(false) }
     var showPinSetup by remember {
         mutableStateOf(!PinSecurity.hasPin(context))
     }
 
-    var darkMode by remember {
-        mutableStateOf(false)
+    val preferences = remember {
+        context.getSharedPreferences(
+            "poolamkoo_preferences",
+            Context.MODE_PRIVATE
+        )
     }
 
-    MaterialTheme(
-        colorScheme = if (darkMode) {
+    var darkMode by remember {
+        mutableStateOf(preferences.getBoolean("dark_mode", false))
+    }
 
-            darkColorScheme(
-                primary = Green,
-                background = Color(0xFF101C2B),
-                surface = Color(0xFF1B2A3C)
-            )
+    val colors = if (darkMode) {
+        darkColorScheme(
+            primary = Color(0xFF55C9A5),
+            secondary = Color(0xFF8BCDB8),
+            background = Color(0xFF101A28),
+            surface = Color(0xFF1B293A),
+            onBackground = Color(0xFFE8EEF5),
+            onSurface = Color(0xFFE8EEF5),
+            error = Color(0xFFFF777F)
+        )
+    } else {
+        lightColorScheme(
+            primary = Navy,
+            secondary = Green,
+            background = BackgroundLight,
+            surface = SurfaceLight,
+            onBackground = TextDark,
+            onSurface = TextDark,
+            error = Red
+        )
+    }
 
-        } else {
-
-            lightColorScheme(
-                primary = Navy,
-                secondary = Green,
-                background = BackgroundLight,
-                surface = SurfaceLight
-            )
-        }
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl
     ) {
+        MaterialTheme(colorScheme = colors) {
 
-        if (!unlocked) {
-
-            PinScreen(
-                isSetup = showPinSetup,
-                onSuccess = {
-                    unlocked = true
-                    showPinSetup = false
-                }
-            )
-
-        } else {
-
-            MainScreen(
-                transactions = transactions,
-
-                onAdd = { item ->
-                    scope.launch {
-                        dao.insert(item)
+            if (!unlocked) {
+                PinScreen(
+                    isSetup = showPinSetup,
+                    onSuccess = {
+                        unlocked = true
+                        showPinSetup = false
                     }
-                },
-
-                onDelete = { item ->
-                    scope.launch {
-                        dao.delete(item)
+                )
+            } else {
+                MainScreen(
+                    transactions = transactions,
+                    onAdd = { item ->
+                        scope.launch { dao.insert(item) }
+                    },
+                    onDelete = { item ->
+                        scope.launch { dao.delete(item) }
+                    },
+                    darkMode = darkMode,
+                    onDarkModeChange = {
+                        darkMode = it
+                        preferences.edit()
+                            .putBoolean("dark_mode", it)
+                            .apply()
+                    },
+                    onLock = {
+                        if (PinSecurity.hasPin(context)) {
+                            unlocked = false
+                        }
                     }
-                },
+                )
+            }
+        }
+    }
+}
 
-                darkMode = darkMode,
+// --------------------------------------------------
+// COMMON UI
+// --------------------------------------------------
 
-                onDarkModeChange = {
-                    darkMode = it
-                },
+@Composable
+fun AppLogo(
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 84.dp
+) {
+    Image(
+        painter = painterResource(id = R.drawable.poolamkoo_logo),
+        contentDescription = "لوگوی پولام‌کو",
+        modifier = modifier.size(size),
+        contentScale = ContentScale.Fit
+    )
+}
 
-                onLock = {
-                    if (PinSecurity.hasPin(context)) {
-                        unlocked = false
-                    }
-                }
+@Composable
+fun SectionTitle(
+    title: String,
+    subtitle: String? = null
+) {
+    Column {
+        Text(
+            text = title,
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+
+        if (subtitle != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = Muted
             )
         }
     }
 }
 
-// ---------------- PIN SCREEN ----------------
+@Composable
+fun AmountText(
+    amount: Long,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    size: androidx.compose.ui.unit.TextUnit = 20.sp
+) {
+    Text(
+        text = "${formatMoney(amount)} تومان",
+        color = color,
+        fontSize = size,
+        fontWeight = FontWeight.Bold
+    )
+}
+
+// --------------------------------------------------
+// PIN SCREEN
+// --------------------------------------------------
 
 @Composable
 fun PinScreen(
     isSetup: Boolean,
     onSuccess: () -> Unit
 ) {
-
     val context = LocalContext.current
 
-    var pin by remember {
-        mutableStateOf("")
-    }
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var showPin by remember { mutableStateOf(false) }
+    var showConfirmPin by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
 
-    var confirmPin by remember {
-        mutableStateOf("")
-    }
-
-    var error by remember {
-        mutableStateOf("")
-    }
-
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(BackgroundLight)
-            .padding(28.dp),
-
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .background(MaterialTheme.colorScheme.background)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
     ) {
-
-        Text(
-            "پولام‌کو",
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Bold,
-            color = Navy
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        Text(
-            if (isSetup)
-                "برای برنامه رمز تعیین کن"
-            else
-                "برای ورود رمز خود را وارد کن",
-
-            color = TextDark,
-            fontSize = 16.sp
-        )
-
-        Spacer(Modifier.height(30.dp))
-
-        OutlinedTextField(
-            value = pin,
-
-            onValueChange = {
-                if (
-                    it.length <= 12 &&
-                    it.all { c -> c in '0'..'9' || c in '۰'..'۹' || c in '٠'..'٩' }
-                ) {
-                    pin = it
-                    error = ""
-                }
-            },
-
-            label = {
-                Text("رمز عددی")
-            },
-
-            visualTransformation =
-                PasswordVisualTransformation(),
-
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.NumberPassword
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
             ),
-
-            singleLine = true
-        )
-
-        if (isSetup) {
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = confirmPin,
-
-                onValueChange = {
-                    if (
-                        it.length <= 12 &&
-                        it.all { c -> c in '0'..'9' || c in '۰'..'۹' || c in '٠'..'٩' }
-                    ) {
-                        confirmPin = it
-                        error = ""
-                    }
-                },
-
-                label = {
-                    Text("تکرار رمز")
-                },
-
-                visualTransformation =
-                    PasswordVisualTransformation(),
-
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.NumberPassword
-                ),
-
-                singleLine = true
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        if (error.isNotEmpty()) {
-            Text(
-                error,
-                color = Red
-            )
-        }
-
-        Button(
-            onClick = {
-
-                when {
-
-                    pin.length !in 4..12 -> {
-                        error = "رمز باید بین ۴ تا ۱۲ رقم باشد"
-                    }
-
-                    isSetup && pin != confirmPin -> {
-                        error = "رمز و تکرار آن یکسان نیستند"
-                    }
-
-                    isSetup -> {
-                        PinSecurity.savePin(context, pin)
-                        onSuccess()
-                    }
-
-                    PinSecurity.verify(context, pin) -> {
-                        onSuccess()
-                    }
-
-                    else -> {
-                        error = "رمز اشتباه است"
-                    }
-                }
-            },
-
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Navy
-            )
+            elevation = CardDefaults.cardElevation(4.dp)
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
 
-            Text(
-                if (isSetup)
-                    "ثبت رمز"
-                else
-                    "ورود به برنامه"
-            )
+                AppLogo(size = 104.dp)
+
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    text = "پولام‌کو",
+                    fontSize = 29.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = if (isSetup)
+                        "برای حساب خود یک رمز امن تعیین کن"
+                    else
+                        "برای ورود، رمز خود را وارد کن",
+                    color = Muted,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(28.dp))
+
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = {
+                        if (
+                            it.length <= 12 &&
+                            it.all { c ->
+                                c in '0'..'9' ||
+                                        c in '۰'..'۹' ||
+                                        c in '٠'..'٩'
+                            }
+                        ) {
+                            pin = it
+                            error = ""
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("رمز عددی") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(15.dp),
+                    visualTransformation = if (showPin)
+                        VisualTransformation.None
+                    else
+                        PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showPin = !showPin }) {
+                            Icon(
+                                imageVector = if (showPin)
+                                    Icons.Filled.VisibilityOff
+                                else
+                                    Icons.Filled.Visibility,
+                                contentDescription = "نمایش رمز"
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword
+                    )
+                )
+
+                if (isSetup) {
+                    Spacer(Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = {
+                            if (
+                                it.length <= 12 &&
+                                it.all { c ->
+                                    c in '0'..'9' ||
+                                            c in '۰'..'۹' ||
+                                            c in '٠'..'٩'
+                                }
+                            ) {
+                                confirmPin = it
+                                error = ""
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("تکرار رمز") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(15.dp),
+                        visualTransformation = if (showConfirmPin)
+                            VisualTransformation.None
+                        else
+                            PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    showConfirmPin = !showConfirmPin
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (showConfirmPin)
+                                        Icons.Filled.VisibilityOff
+                                    else
+                                        Icons.Filled.Visibility,
+                                    contentDescription = "نمایش تکرار رمز"
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.NumberPassword
+                        )
+                    )
+                }
+
+                if (error.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp
+                    )
+                }
+
+                Spacer(Modifier.height(22.dp))
+
+                Button(
+                    onClick = {
+                        when {
+                            pin.length !in 4..12 -> {
+                                error = "رمز باید بین ۴ تا ۱۲ رقم باشد"
+                            }
+
+                            isSetup && pin != confirmPin -> {
+                                error = "رمز و تکرار آن یکسان نیستند"
+                            }
+
+                            isSetup -> {
+                                PinSecurity.savePin(context, pin)
+                                onSuccess()
+                            }
+
+                            PinSecurity.verify(context, pin) -> {
+                                onSuccess()
+                            }
+
+                            else -> {
+                                error = "رمز واردشده اشتباه است"
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        text = if (isSetup) "ثبت رمز" else "ورود به برنامه",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = "امنیت اطلاعات مالی تو برای ما مهم است",
+                    color = Muted,
+                    fontSize = 11.sp
+                )
+            }
         }
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(
-            "رمز شما به‌صورت هش‌شده ذخیره می‌شود.",
-            fontSize = 12.sp,
-            color = Color.Gray
-        )
     }
 }
 
-// ---------------- MAIN SCREEN ----------------
+// --------------------------------------------------
+// MAIN SCREEN
+// --------------------------------------------------
 
 @Composable
 fun MainScreen(
@@ -619,80 +694,51 @@ fun MainScreen(
     onLock: () -> Unit
 ) {
 
-    var selectedTab by remember {
-        mutableIntStateOf(0)
-    }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var addIncome by remember { mutableStateOf(false) }
 
-    var showAddDialog by remember {
-        mutableStateOf(false)
-    }
+    val expenses = transactions.filter { !it.isIncome }
+    val incomes = transactions.filter { it.isIncome }
 
-    var addIncome by remember {
-        mutableStateOf(false)
-    }
-
-    val expenses = transactions.filter {
-        !it.isIncome
-    }
-
-    val incomes = transactions.filter {
-        it.isIncome
-    }
-
-    val totalIncome = incomes.sumOf {
-        it.amount
-    }
-
-    val totalExpense = expenses.sumOf {
-        it.amount
-    }
-
+    val totalIncome = incomes.sumOf { it.amount }
+    val totalExpense = expenses.sumOf { it.amount }
     val balance = totalIncome - totalExpense
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
 
         topBar = {
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Navy)
-                    .padding(
-                        horizontal = 20.dp,
-                        vertical = 18.dp
-                    ),
-
-                horizontalArrangement =
-                    Arrangement.SpaceBetween,
-
-                verticalAlignment =
-                    Alignment.CenterVertically
+                    .padding(horizontal = 18.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                AppLogo(size = 46.dp)
 
-                Column {
+                Spacer(Modifier.width(12.dp))
 
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "پولام‌کو",
+                        text = "پولام‌کو",
                         color = Color.White,
-                        fontSize = 23.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(
-                        "مدیریت هوشمند پول",
-                        color = Color.LightGray,
-                        fontSize = 12.sp
+                        text = "مدیریت هوشمند پول",
+                        color = Color(0xFFD1DCE8),
+                        fontSize = 11.sp
                     )
                 }
 
-                IconButton(
-                    onClick = onLock
-                ) {
-
+                IconButton(onClick = onLock) {
                     Icon(
-                        Icons.Default.Lock,
-                        contentDescription = "قفل",
+                        Icons.Filled.Lock,
+                        contentDescription = "قفل برنامه",
                         tint = Color.White
                     )
                 }
@@ -700,92 +746,69 @@ fun MainScreen(
         },
 
         bottomBar = {
-
             NavigationBar(
-                containerColor =
-                    MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 5.dp
             ) {
-
                 NavigationBarItem(
                     selected = selectedTab == 0,
-                    onClick = {
-                        selectedTab = 0
-                    },
+                    onClick = { selectedTab = 0 },
                     icon = {
-                        Icon(Icons.Default.ReceiptLong, null)
+                        Icon(Icons.Filled.ReceiptLong, null)
                     },
-                    label = {
-                        Text("مخارج‌ها")
-                    }
+                    label = { Text("مخارج‌ها") }
                 )
 
                 NavigationBarItem(
                     selected = selectedTab == 1,
-                    onClick = {
-                        selectedTab = 1
-                    },
+                    onClick = { selectedTab = 1 },
                     icon = {
-                        Icon(Icons.Default.Payments, null)
+                        Icon(Icons.Filled.Payments, null)
                     },
-                    label = {
-                        Text("درآمدها")
-                    }
+                    label = { Text("درآمدها") }
                 )
 
                 NavigationBarItem(
                     selected = selectedTab == 2,
-                    onClick = {
-                        selectedTab = 2
-                    },
+                    onClick = { selectedTab = 2 },
                     icon = {
-                        Icon(Icons.Default.BarChart, null)
+                        Icon(Icons.Filled.BarChart, null)
                     },
-                    label = {
-                        Text("گزارش‌ها")
-                    }
+                    label = { Text("گزارش‌ها") }
                 )
 
                 NavigationBarItem(
                     selected = selectedTab == 3,
-                    onClick = {
-                        selectedTab = 3
-                    },
+                    onClick = { selectedTab = 3 },
                     icon = {
-                        Icon(Icons.Default.Settings, null)
+                        Icon(Icons.Filled.Settings, null)
                     },
-                    label = {
-                        Text("تنظیمات")
-                    }
+                    label = { Text("تنظیمات") }
                 )
             }
         },
 
         floatingActionButton = {
-
             if (selectedTab == 0 || selectedTab == 1) {
-
                 FloatingActionButton(
                     onClick = {
                         addIncome = selectedTab == 1
                         showAddDialog = true
                     },
-
                     containerColor = Green,
-                    contentColor = Color.White
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(18.dp)
                 ) {
-
                     Icon(
-                        Icons.Default.Add,
-                        contentDescription = "افزودن"
+                        Icons.Filled.Add,
+                        contentDescription = "افزودن تراکنش"
                     )
                 }
             }
         }
-
     ) { padding ->
 
         when (selectedTab) {
-
             0 -> TransactionPage(
                 modifier = Modifier.padding(padding),
                 transactions = expenses,
@@ -819,14 +842,9 @@ fun MainScreen(
     }
 
     if (showAddDialog) {
-
         AddTransactionDialog(
             isIncome = addIncome,
-
-            onDismiss = {
-                showAddDialog = false
-            },
-
+            onDismiss = { showAddDialog = false },
             onSave = {
                 onAdd(it)
                 showAddDialog = false
@@ -835,7 +853,9 @@ fun MainScreen(
     }
 }
 
-// ---------------- TRANSACTION PAGE ----------------
+// --------------------------------------------------
+// TRANSACTION PAGE
+// --------------------------------------------------
 
 @Composable
 fun TransactionPage(
@@ -846,65 +866,80 @@ fun TransactionPage(
     onDelete: (MoneyTransaction) -> Unit
 ) {
 
-    val grouped = transactions.groupBy {
-        it.date
-    }
+    val grouped = transactions.groupBy { it.date }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-
         contentPadding = PaddingValues(
             top = 16.dp,
             bottom = 90.dp
         ),
-
-        verticalArrangement =
-            Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
         item {
-
             Card(
                 modifier = Modifier.fillMaxWidth(),
-
-                shape = RoundedCornerShape(22.dp),
-
+                shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Navy
+                    containerColor = if (isIncome)
+                        Color(0xFF176D59)
+                    else
+                        Navy
                 )
             ) {
-
                 Column(
-                    Modifier.padding(22.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp)
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isIncome)
+                                Icons.Filled.TrendingUp
+                            else
+                                Icons.Filled.TrendingDown,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(23.dp)
+                        )
+
+                        Spacer(Modifier.width(8.dp))
+
+                        Text(
+                            text = if (isIncome)
+                                "مجموع درآمدها"
+                            else
+                                "مجموع مخارج",
+                            color = Color(0xFFE0E9F1),
+                            fontSize = 14.sp
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
 
                     Text(
-                        if (isIncome)
-                            "مجموع درآمدها"
-                        else
-                            "مجموع مخارج",
-
-                        color = Color.LightGray
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Text(
-                        "${formatMoney(transactions.sumOf { it.amount })} تومان",
-
+                        text = "${formatMoney(transactions.sumOf { it.amount })} تومان",
                         color = Color.White,
                         fontSize = 25.sp,
                         fontWeight = FontWeight.Bold
                     )
 
+                    Spacer(Modifier.height(15.dp))
+
+                    HorizontalDivider(
+                        color = Color.White.copy(alpha = 0.2f)
+                    )
+
                     Spacer(Modifier.height(12.dp))
 
                     Text(
-                        "موجودی کل: ${formatMoney(balance)} تومان",
-
-                        color = Color(0xFFBCEEDC),
+                        text = "موجودی کل: ${formatMoney(balance)} تومان",
+                        color = Color(0xFFD8EDE5),
                         fontSize = 13.sp
                     )
                 }
@@ -912,25 +947,16 @@ fun TransactionPage(
         }
 
         item {
-
-            Text(
-                if (isIncome)
-                    "فهرست درآمدها"
-                else
-                    "فهرست مخارج",
-
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+            SectionTitle(
+                title = if (isIncome) "فهرست درآمدها" else "فهرست مخارج",
+                subtitle = "تراکنش‌های ثبت‌شده به ترتیب تاریخ"
             )
         }
 
         if (transactions.isEmpty()) {
-
             item {
-
                 EmptyState(
-                    if (isIncome)
+                    message = if (isIncome)
                         "هنوز درآمدی ثبت نکرده‌ای"
                     else
                         "هنوز هزینه‌ای ثبت نکرده‌ای"
@@ -943,92 +969,194 @@ fun TransactionPage(
         ).forEach { (date, dayTransactions) ->
 
             item(key = "date_$date") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.CalendarMonth,
+                        contentDescription = null,
+                        tint = Green,
+                        modifier = Modifier.size(17.dp)
+                    )
 
-                Text(
-                    persianDate(date),
+                    Spacer(Modifier.width(7.dp))
 
-                    modifier = Modifier.padding(top = 8.dp),
-
-                    color = Green,
-                    fontWeight = FontWeight.Bold
-                )
+                    Text(
+                        text = persianDate(date),
+                        color = Green,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
             }
 
             items(
-                dayTransactions,
+                items = dayTransactions,
                 key = { it.id }
             ) { transaction ->
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-
-                    shape = RoundedCornerShape(16.dp),
-
-                    colors = CardDefaults.cardColors(
-                        containerColor =
-                            MaterialTheme.colorScheme.surface
-                    )
-                ) {
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(15.dp),
-
-                        verticalAlignment =
-                            Alignment.CenterVertically
-                    ) {
-
-                        Column(
-                            Modifier.weight(1f)
-                        ) {
-
-                            Text(
-                                transaction.title,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-
-                            Text(
-                                transaction.category,
-                                fontSize = 12.sp,
-                                color = Color.Gray
-                            )
-                        }
-
-                        Column(
-                            horizontalAlignment =
-                                Alignment.End
-                        ) {
-
-                            Text(
-                                "${formatMoney(transaction.amount)} تومان",
-
-                                color = if (isIncome) Green else Red,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            IconButton(
-                                onClick = {
-                                    onDelete(transaction)
-                                }
-                            ) {
-
-                                Icon(
-                                    Icons.Default.DeleteOutline,
-                                    contentDescription = "حذف",
-                                    tint = Color.Gray
-                                )
-                            }
-                        }
-                    }
-                }
+                TransactionCard(
+                    transaction = transaction,
+                    onDelete = { onDelete(transaction) }
+                )
             }
         }
     }
 }
 
-// ---------------- ADD TRANSACTION ----------------
+// --------------------------------------------------
+// TRANSACTION CARD
+// --------------------------------------------------
+
+@Composable
+fun TransactionCard(
+    transaction: MoneyTransaction,
+    onDelete: () -> Unit
+) {
+
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val accent = if (transaction.isIncome) Green else Red
+    val soft = if (transaction.isIncome) GreenSoft else RedSoft
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (MaterialTheme.colorScheme.background ==
+                            Color(0xFFF2F5F8)
+                        ) soft
+                        else accent.copy(alpha = 0.15f)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (transaction.isIncome)
+                        Icons.Filled.ArrowDownward
+                    else
+                        Icons.Filled.ArrowUpward,
+                    contentDescription = null,
+                    tint = accent
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = transaction.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(Modifier.height(5.dp))
+
+                Text(
+                    text = transaction.category,
+                    fontSize = 11.sp,
+                    color = Muted
+                )
+
+                if (transaction.description.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = transaction.description,
+                        fontSize = 11.sp,
+                        color = Muted,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = if (transaction.isIncome) "+"
+                    else "−",
+                    color = accent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+
+                Text(
+                    text = formatMoney(transaction.amount),
+                    color = accent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+
+                Text(
+                    text = "تومان",
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+            }
+
+            IconButton(
+                onClick = { showDeleteConfirm = true }
+            ) {
+                Icon(
+                    Icons.Filled.DeleteOutline,
+                    contentDescription = "حذف تراکنش",
+                    tint = Muted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("حذف تراکنش") },
+            text = { Text("از حذف این تراکنش مطمئنی؟") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    }
+                ) {
+                    Text("حذف", color = Red)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteConfirm = false }
+                ) {
+                    Text("انصراف")
+                }
+            }
+        )
+    }
+}
+
+// --------------------------------------------------
+// ADD TRANSACTION
+// --------------------------------------------------
 
 @Composable
 fun AddTransactionDialog(
@@ -1039,156 +1167,102 @@ fun AddTransactionDialog(
 
     val context = LocalContext.current
 
-    var title by remember {
-        mutableStateOf("")
-    }
-
-    var amount by remember {
-        mutableStateOf("")
-    }
-
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
     var category by remember {
-        mutableStateOf(
-            if (isIncome) "حقوق" else "سایر"
-        )
+        mutableStateOf(if (isIncome) "حقوق" else "سایر")
     }
-
-    var description by remember {
-        mutableStateOf("")
-    }
-
-    var error by remember {
-        mutableStateOf("")
-    }
+    var description by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
 
     var selectedDate by remember {
         mutableStateOf(LocalDate.now().toString())
     }
 
+    var expanded by remember { mutableStateOf(false) }
+
     val categories = if (isIncome) {
-
-        listOf(
-            "حقوق",
-            "فروش",
-            "هدیه",
-            "سرمایه‌گذاری",
-            "سایر"
-        )
-
+        listOf("حقوق", "فروش", "هدیه", "سرمایه‌گذاری", "سایر")
     } else {
-
-        listOf(
-            "خوراک",
-            "حمل‌ونقل",
-            "خرید",
-            "قبوض",
-            "سلامت",
-            "تفریح",
-            "سایر"
-        )
+        listOf("خوراک", "حمل‌ونقل", "خرید", "قبوض", "سلامت", "تفریح", "سایر")
     }
 
     AlertDialog(
-
         onDismissRequest = onDismiss,
-
+        shape = RoundedCornerShape(24.dp),
         title = {
             Text(
-                if (isIncome)
+                text = if (isIncome)
                     "ثبت درآمد جدید"
                 else
                     "ثبت هزینه جدید",
-
                 fontWeight = FontWeight.Bold
             )
         },
-
         text = {
-
             Column(
-                verticalArrangement =
-                    Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
 
                 OutlinedTextField(
                     value = title,
-                    onValueChange = {
-                        title = it
+                    onValueChange = { title = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("عنوان تراکنش") },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Edit, null)
                     },
-                    label = {
-                        Text("عنوان")
-                    },
-                    singleLine = true
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp)
                 )
 
                 OutlinedTextField(
                     value = amount,
-
                     onValueChange = {
-                        if (
-                            it.all { c ->
-                                c in '0'..'9' ||
-                                c in '۰'..'۹' ||
-                                c in '٠'..'٩'
-                            }
-                        ) {
-                            amount = it
-                        }
+                        amount = formatAmountInput(it)
+                        error = ""
                     },
-
-                    label = {
-                        Text("مبلغ به تومان")
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("مبلغ به تومان") },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Payments, null)
                     },
-
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number
-                    ),
-
-                    singleLine = true
+                    )
                 )
 
                 Text(
-                    "دسته‌بندی",
-                    fontSize = 13.sp
+                    text = "دسته‌بندی",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
                 )
 
-                var expanded by remember {
-                    mutableStateOf(false)
-                }
-
                 Box {
-
                     OutlinedButton(
-                        onClick = {
-                            expanded = true
-                        }
+                        onClick = { expanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
                     ) {
-
+                        Icon(Icons.Filled.Category, null)
+                        Spacer(Modifier.width(8.dp))
                         Text(category)
-
-                        Icon(
-                            Icons.Default.ArrowDropDown,
-                            null
-                        )
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Filled.ArrowDropDown, null)
                     }
 
                     DropdownMenu(
                         expanded = expanded,
-
-                        onDismissRequest = {
-                            expanded = false
-                        }
+                        onDismissRequest = { expanded = false }
                     ) {
-
-                        categories.forEach {
-
+                        categories.forEach { item ->
                             DropdownMenuItem(
-                                text = {
-                                    Text(it)
-                                },
-
+                                text = { Text(item) },
                                 onClick = {
-                                    category = it
+                                    category = item
                                     expanded = false
                                 }
                             )
@@ -1198,82 +1272,59 @@ fun AddTransactionDialog(
 
                 OutlinedButton(
                     onClick = {
-
-                        val today = LocalDate.parse(
-                            selectedDate
-                        )
+                        val today = LocalDate.parse(selectedDate)
 
                         DatePickerDialog(
                             context,
-
                             { _, year, month, day ->
-
                                 selectedDate = LocalDate.of(
                                     year,
                                     month + 1,
                                     day
                                 ).toString()
                             },
-
                             today.year,
                             today.monthValue - 1,
                             today.dayOfMonth
-
                         ).show()
                     },
-
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-
-                    Icon(
-                        Icons.Default.CalendarMonth,
-                        null
-                    )
-
+                    Icon(Icons.Filled.CalendarMonth, null)
                     Spacer(Modifier.width(8.dp))
-
-                    Text(
-                        "تاریخ: ${persianDate(selectedDate)}"
-                    )
+                    Text("تاریخ: ${persianDate(selectedDate)}")
                 }
 
                 OutlinedTextField(
                     value = description,
-
-                    onValueChange = {
-                        description = it
+                    onValueChange = { description = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("توضیحات (اختیاری)") },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Notes, null)
                     },
-
-                    label = {
-                        Text("توضیحات (اختیاری)")
-                    },
-
-                    minLines = 2
+                    minLines = 2,
+                    shape = RoundedCornerShape(14.dp)
                 )
 
                 if (error.isNotEmpty()) {
-
                     Text(
-                        error,
-                        color = Red
+                        text = error,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp
                     )
                 }
             }
         },
-
         confirmButton = {
-
             Button(
                 onClick = {
-
-                    val normalizedAmount = normalizeDigits(
-                        amount
-                    ).toLongOrNull()
+                    val normalizedAmount = amountToLong(amount)
 
                     when {
-
                         title.isBlank() -> {
-                            error = "عنوان را وارد کن"
+                            error = "عنوان تراکنش را وارد کن"
                         }
 
                         normalizedAmount == null ||
@@ -1282,7 +1333,6 @@ fun AddTransactionDialog(
                         }
 
                         else -> {
-
                             onSave(
                                 MoneyTransaction(
                                     title = title.trim(),
@@ -1295,26 +1345,23 @@ fun AddTransactionDialog(
                             )
                         }
                     }
-                }
+                },
+                shape = RoundedCornerShape(12.dp)
             ) {
-
-                Text("ثبت")
+                Text("ثبت تراکنش")
             }
         },
-
         dismissButton = {
-
-            TextButton(
-                onClick = onDismiss
-            ) {
-
+            TextButton(onClick = onDismiss) {
                 Text("انصراف")
             }
         }
     )
 }
 
-// ---------------- REPORTS ----------------
+// --------------------------------------------------
+// REPORTS
+// --------------------------------------------------
 
 @Composable
 fun ReportPage(
@@ -1325,7 +1372,6 @@ fun ReportPage(
 ) {
 
     val today = LocalDate.now()
-
     val monthPrefix = today.format(
         DateTimeFormatter.ofPattern("yyyy-MM")
     )
@@ -1355,117 +1401,135 @@ fun ReportPage(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp),
-
-        verticalArrangement =
-            Arrangement.spacedBy(14.dp),
-
-        contentPadding =
-            PaddingValues(bottom = 30.dp)
+            .padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(
+            top = 18.dp,
+            bottom = 30.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
 
         item {
-
-            Text(
-                "گزارش‌های مالی",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
+            SectionTitle(
+                title = "گزارش‌های مالی",
+                subtitle = "خلاصه وضعیت مالی و عملکرد هزینه‌ها"
             )
         }
 
         item {
             ReportCard(
-                "مجموع درآمدها",
-                income,
-                Green
+                title = "مجموع درآمدها",
+                amount = income,
+                color = Green,
+                icon = Icons.Filled.TrendingUp
             )
         }
 
         item {
             ReportCard(
-                "مجموع مخارج",
-                expense,
-                Red
+                title = "مجموع مخارج",
+                amount = expense,
+                color = Red,
+                icon = Icons.Filled.TrendingDown
             )
         }
 
         item {
             ReportCard(
-                "موجودی کل",
-                income - expense,
-                Navy
+                title = "موجودی کل",
+                amount = income - expense,
+                color = NavyLight,
+                icon = Icons.Filled.AccountBalanceWallet
             )
         }
 
         item {
-
-            Text(
-                "گزارش این ماه",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+            Spacer(Modifier.height(5.dp))
+            SectionTitle(
+                title = "گزارش این ماه",
+                subtitle = "عملکرد مالی ماه جاری"
             )
         }
 
         item {
-            ReportCard(
-                "درآمد ماه",
-                monthIncome,
-                Green
-            )
-        }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SmallReportCard(
+                    title = "درآمد ماه",
+                    amount = monthIncome,
+                    color = Green,
+                    modifier = Modifier.weight(1f)
+                )
 
-        item {
-            ReportCard(
-                "مخارج ماه",
-                monthExpense,
-                Red
-            )
-        }
-
-        item {
-
-            Text(
-                "بیشترین مخارج بر اساس دسته‌بندی",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        if (topExpenses.isEmpty()) {
-
-            item {
-                EmptyState(
-                    "هنوز هزینه‌ای برای گزارش وجود ندارد"
+                SmallReportCard(
+                    title = "مخارج ماه",
+                    amount = monthExpense,
+                    color = Red,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        items(topExpenses) { entry ->
+        item {
+            Spacer(Modifier.height(5.dp))
+            SectionTitle(
+                title = "بیشترین مخارج",
+                subtitle = "پنج دسته‌بندی با بیشترین هزینه"
+            )
+        }
 
+        if (topExpenses.isEmpty()) {
+            item {
+                EmptyState("هنوز هزینه‌ای برای گزارش وجود ندارد")
+            }
+        }
+
+        items(topExpenses) { entry ->
             val category = entry.first
             val amount = entry.second
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
             ) {
-
                 Row(
-                    modifier = Modifier.padding(16.dp),
-
-                    horizontalArrangement =
-                        Arrangement.SpaceBetween
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(RedSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Category,
+                            null,
+                            tint = Red
+                        )
+                    }
 
-                    Text(category)
+                    Spacer(Modifier.width(10.dp))
 
-                    Spacer(
-                        Modifier.weight(1f)
+                    Text(
+                        text = category,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
                     )
 
                     Text(
-                        "${formatMoney(amount)} تومان",
-                        fontWeight = FontWeight.Bold
+                        text = "${formatMoney(amount)} تومان",
+                        fontWeight = FontWeight.Bold,
+                        color = Red,
+                        fontSize = 13.sp
                     )
                 }
             }
@@ -1473,43 +1537,111 @@ fun ReportPage(
     }
 }
 
-// ---------------- REPORT CARD ----------------
+// --------------------------------------------------
+// REPORT CARDS
+// --------------------------------------------------
 
 @Composable
 fun ReportCard(
     title: String,
     amount: Long,
-    color: Color
+    color: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
 ) {
-
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(19.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(1.dp)
     ) {
-
-        Column(
-            Modifier.padding(18.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(color.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
 
+            Spacer(Modifier.width(13.dp))
+
+            Column {
+                Text(
+                    text = title,
+                    color = Muted,
+                    fontSize = 12.sp
+                )
+
+                Spacer(Modifier.height(5.dp))
+
+                AmountText(
+                    amount = amount,
+                    color = color,
+                    size = 19.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SmallReportCard(
+    title: String,
+    amount: Long,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp)
+        ) {
             Text(
-                title,
-                color = Color.Gray
+                text = title,
+                color = Muted,
+                fontSize = 12.sp
             )
 
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(9.dp))
 
             Text(
-                "${formatMoney(amount)} تومان",
-
+                text = formatMoney(amount),
                 color = color,
                 fontWeight = FontWeight.Bold,
-                fontSize = 21.sp
+                fontSize = 17.sp
+            )
+
+            Text(
+                text = "تومان",
+                color = Muted,
+                fontSize = 10.sp
             )
         }
     }
 }
 
-// ---------------- SETTINGS ----------------
+// --------------------------------------------------
+// SETTINGS
+// --------------------------------------------------
 
 @Composable
 fun SettingsPage(
@@ -1519,48 +1651,54 @@ fun SettingsPage(
     onLock: () -> Unit
 ) {
 
+    var showChangePin by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(20.dp),
-
-        verticalArrangement =
-            Arrangement.spacedBy(18.dp)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
 
-        Text(
-            "تنظیمات",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold
+        SectionTitle(
+            title = "تنظیمات",
+            subtitle = "مدیریت ظاهر و امنیت برنامه"
         )
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp)
+            shape = RoundedCornerShape(19.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
         ) {
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-
-                verticalAlignment =
-                    Alignment.CenterVertically
+                    .padding(17.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                SettingsIcon(
+                    icon = Icons.Filled.DarkMode,
+                    tint = NavyLight
+                )
+
+                Spacer(Modifier.width(12.dp))
 
                 Column(
-                    Modifier.weight(1f)
+                    modifier = Modifier.weight(1f)
                 ) {
-
                     Text(
-                        "حالت تاریک",
+                        text = "حالت تاریک",
                         fontWeight = FontWeight.Bold
                     )
 
+                    Spacer(Modifier.height(4.dp))
+
                     Text(
-                        "تغییر ظاهر برنامه",
-                        color = Color.Gray,
-                        fontSize = 12.sp
+                        text = "تغییر رنگ‌بندی برنامه",
+                        color = Muted,
+                        fontSize = 11.sp
                     )
                 }
 
@@ -1573,83 +1711,361 @@ fun SettingsPage(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp)
+            shape = RoundedCornerShape(19.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
         ) {
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-
-                verticalAlignment =
-                    Alignment.CenterVertically
+                    .padding(17.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                SettingsIcon(
+                    icon = Icons.Filled.Password,
+                    tint = Green
+                )
+
+                Spacer(Modifier.width(12.dp))
 
                 Column(
-                    Modifier.weight(1f)
+                    modifier = Modifier.weight(1f)
                 ) {
-
                     Text(
-                        "قفل برنامه",
+                        text = "تغییر رمز ورود",
                         fontWeight = FontWeight.Bold
                     )
 
+                    Spacer(Modifier.height(4.dp))
+
                     Text(
-                        "قفل کردن صفحه برنامه",
-                        color = Color.Gray,
-                        fontSize = 12.sp
+                        text = "مدیریت رمز عددی برنامه",
+                        color = Muted,
+                        fontSize = 11.sp
                     )
                 }
 
                 IconButton(
-                    onClick = onLock
+                    onClick = { showChangePin = true }
                 ) {
-
                     Icon(
-                        Icons.Default.Lock,
+                        Icons.Filled.ChevronLeft,
+                        contentDescription = "تغییر رمز"
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(19.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(17.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsIcon(
+                    icon = Icons.Filled.Lock,
+                    tint = Red
+                )
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "قفل برنامه",
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Text(
+                        text = "بازگشت به صفحه ورود رمز",
+                        color = Muted,
+                        fontSize = 11.sp
+                    )
+                }
+
+                IconButton(onClick = onLock) {
+                    Icon(
+                        Icons.Filled.Lock,
                         contentDescription = "قفل برنامه"
                     )
                 }
             }
         }
 
-        Text(
-            "پولام‌کو نسخه ۱.۰",
-            color = Color.Gray,
-            fontSize = 12.sp
+        Spacer(Modifier.weight(1f))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppLogo(size = 38.dp)
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(
+                    text = "پولام‌کو",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "نسخه ۱.۰",
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+
+    if (showChangePin) {
+        ChangePinDialog(
+            onDismiss = { showChangePin = false },
+            onSuccess = { showChangePin = false }
         )
     }
 }
 
-// ---------------- EMPTY STATE ----------------
+@Composable
+fun SettingsIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(tint.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint
+        )
+    }
+}
+
+// --------------------------------------------------
+// CHANGE PIN
+// --------------------------------------------------
+
+@Composable
+fun ChangePinDialog(
+    onDismiss: () -> Unit,
+    onSuccess: () -> Unit
+) {
+
+    val context = LocalContext.current
+
+    var currentPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+
+    var showCurrent by remember { mutableStateOf(false) }
+    var showNew by remember { mutableStateOf(false) }
+    var showConfirm by remember { mutableStateOf(false) }
+
+    var error by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = "تغییر رمز ورود",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+
+                PinField(
+                    value = currentPin,
+                    onValueChange = {
+                        currentPin = it
+                        error = ""
+                    },
+                    label = "رمز فعلی",
+                    visible = showCurrent,
+                    onVisibilityChange = {
+                        showCurrent = it
+                    }
+                )
+
+                PinField(
+                    value = newPin,
+                    onValueChange = {
+                        newPin = it
+                        error = ""
+                    },
+                    label = "رمز جدید",
+                    visible = showNew,
+                    onVisibilityChange = {
+                        showNew = it
+                    }
+                )
+
+                PinField(
+                    value = confirmPin,
+                    onValueChange = {
+                        confirmPin = it
+                        error = ""
+                    },
+                    label = "تکرار رمز جدید",
+                    visible = showConfirm,
+                    onVisibilityChange = {
+                        showConfirm = it
+                    }
+                )
+
+                if (error.isNotEmpty()) {
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        !PinSecurity.verify(context, currentPin) -> {
+                            error = "رمز فعلی اشتباه است"
+                        }
+
+                        newPin.length !in 4..12 -> {
+                            error = "رمز جدید باید بین ۴ تا ۱۲ رقم باشد"
+                        }
+
+                        newPin != confirmPin -> {
+                            error = "تکرار رمز جدید یکسان نیست"
+                        }
+
+                        currentPin == newPin -> {
+                            error = "رمز جدید باید با رمز فعلی متفاوت باشد"
+                        }
+
+                        else -> {
+                            PinSecurity.savePin(context, newPin)
+                            onSuccess()
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("ذخیره رمز جدید")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف")
+            }
+        }
+    )
+}
+
+// --------------------------------------------------
+// PIN FIELD
+// --------------------------------------------------
+
+@Composable
+fun PinField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    visible: Boolean,
+    onVisibilityChange: (Boolean) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = {
+            if (
+                it.length <= 12 &&
+                it.all { c ->
+                    c in '0'..'9' ||
+                            c in '۰'..'۹' ||
+                            c in '٠'..'٩'
+                }
+            ) {
+                onValueChange(it)
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        visualTransformation = if (visible)
+            VisualTransformation.None
+        else
+            PasswordVisualTransformation(),
+        trailingIcon = {
+            IconButton(
+                onClick = { onVisibilityChange(!visible) }
+            ) {
+                Icon(
+                    imageVector = if (visible)
+                        Icons.Filled.VisibilityOff
+                    else
+                        Icons.Filled.Visibility,
+                    contentDescription = "نمایش رمز"
+                )
+            }
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.NumberPassword
+        )
+    )
+}
+
+// --------------------------------------------------
+// EMPTY STATE
+// --------------------------------------------------
 
 @Composable
 fun EmptyState(message: String) {
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(30.dp),
-
-        horizontalAlignment =
-            Alignment.CenterHorizontally
+            .padding(vertical = 35.dp, horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
 
-        Icon(
-            Icons.Default.AccountBalanceWallet,
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(Green.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.AccountBalanceWallet,
+                contentDescription = null,
+                tint = Green,
+                modifier = Modifier.size(37.dp)
+            )
+        }
 
-            contentDescription = null,
-
-            tint = Green,
-
-            modifier = Modifier.size(48.dp)
-        )
-
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         Text(
-            message,
-            color = Color.Gray
+            text = message,
+            color = Muted,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center
         )
     }
 }
