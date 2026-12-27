@@ -618,11 +618,12 @@ fun BalanceAmountText(
         else -> Color(0xFFFF829F)
     }
     val absoluteAmount = if (amount == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(amount)
+    val sign = if (positive) "+" else "−"
+
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // Keep the amount and its trailing sign inside an LTR isolate so the
-        // Persian RTL paragraph cannot move + / − to the beginning of the number.
+        // LTR isolate: digits first, then the sign, even inside an RTL Persian layout.
         Text(
-            text = "\u2066${formatMoney(absoluteAmount)}${if (positive) "+" else "−"}\u2069",
+            text = "\u2066${formatMoney(absoluteAmount)} $sign\u2069",
             color = amountColor,
             fontSize = size,
             fontWeight = FontWeight.ExtraBold,
