@@ -79,6 +79,9 @@ interface TransactionDao {
     @Insert
     suspend fun insert(item: MoneyTransaction)
 
+    @Update
+    suspend fun update(item: MoneyTransaction)
+
     @Delete
     suspend fun delete(item: MoneyTransaction)
 
@@ -522,6 +525,9 @@ fun PoolamKooApp() {
                     onDelete = { item ->
                         scope.launch { dao.delete(item) }
                     },
+                    onUpdate = { item ->
+                        scope.launch { dao.update(item) }
+                    },
                     darkMode = darkMode,
                     customCategories = customCategories,
                     onCategoriesChange = {
@@ -954,6 +960,7 @@ fun MainScreen(
     transactions: List<MoneyTransaction>,
     onAdd: (MoneyTransaction) -> Unit,
     onDelete: (MoneyTransaction) -> Unit,
+    onUpdate: (MoneyTransaction) -> Unit,
     darkMode: Boolean,
     customCategories: List<CustomCategory>,
     onCategoriesChange: (List<CustomCategory>) -> Unit,
@@ -963,6 +970,7 @@ fun MainScreen(
 
     var selectedTab by remember { mutableIntStateOf(-1) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingTransaction by remember { mutableStateOf<MoneyTransaction?>(null) }
     var addIncome by remember { mutableStateOf(false) }
 
     val expenses = transactions.filter { !it.isIncome }
@@ -1080,7 +1088,8 @@ fun MainScreen(
                 transactions = expenses,
                 isIncome = false,
                 balance = balance,
-                onDelete = onDelete
+                onDelete = onDelete,
+                onEdit = { editingTransaction = it }
             )
 
             1 -> TransactionPage(
@@ -1088,7 +1097,8 @@ fun MainScreen(
                 transactions = incomes,
                 isIncome = true,
                 balance = balance,
-                onDelete = onDelete
+                onDelete = onDelete,
+                onEdit = { editingTransaction = it }
             )
 
             2 -> ReportPage(
@@ -1109,14 +1119,20 @@ fun MainScreen(
         }
     }
 
-    if (showAddDialog) {
+    if (showAddDialog || editingTransaction != null) {
+        val itemToEdit = editingTransaction
         AddTransactionDialog(
-            isIncome = addIncome,
+            isIncome = itemToEdit?.isIncome ?: addIncome,
             customCategories = customCategories,
-            onDismiss = { showAddDialog = false },
-            onSave = {
-                onAdd(it)
+            existingTransaction = itemToEdit,
+            onDismiss = {
                 showAddDialog = false
+                editingTransaction = null
+            },
+            onSave = { item ->
+                if (itemToEdit != null) onUpdate(item) else onAdd(item)
+                showAddDialog = false
+                editingTransaction = null
             }
         )
     }
@@ -1242,7 +1258,8 @@ fun TransactionPage(
     transactions: List<MoneyTransaction>,
     isIncome: Boolean,
     balance: Long,
-    onDelete: (MoneyTransaction) -> Unit
+    onDelete: (MoneyTransaction) -> Unit,
+    onEdit: (MoneyTransaction) -> Unit
 ) {
 
     val grouped = transactions.groupBy { it.date }
@@ -1395,7 +1412,8 @@ fun TransactionPage(
 
                 TransactionCard(
                     transaction = transaction,
-                    onDelete = { onDelete(transaction) }
+                    onDelete = { onDelete(transaction) },
+                    onEdit = { onEdit(transaction) }
                 )
             }
         }
@@ -1409,7 +1427,8 @@ fun TransactionPage(
 @Composable
 fun TransactionCard(
     transaction: MoneyTransaction,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onEdit: () -> Unit
 ) {
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -1502,6 +1521,17 @@ fun TransactionCard(
             }
 
             IconButton(
+                onClick = onEdit
+            ) {
+                Icon(
+                    Icons.Filled.Edit,
+                    contentDescription = "ویرایش تراکنش",
+                    tint = if (transaction.isIncome) Green else Red,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            IconButton(
                 onClick = { showDeleteConfirm = true }
             ) {
                 Icon(
@@ -1548,22 +1578,23 @@ fun TransactionCard(
 fun AddTransactionDialog(
     isIncome: Boolean,
     customCategories: List<CustomCategory>,
+    existingTransaction: MoneyTransaction? = null,
     onDismiss: () -> Unit,
     onSave: (MoneyTransaction) -> Unit
 ) {
 
     val context = LocalContext.current
 
-    var title by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf(existingTransaction?.title ?: "") }
+    var amount by remember { mutableStateOf(existingTransaction?.let { formatAmountInput(it.amount.toString()) } ?: "") }
     var category by remember {
-        mutableStateOf(if (isIncome) "حقوق" else "سایر")
+        mutableStateOf(existingTransaction?.category ?: if (isIncome) "حقوق" else "سایر")
     }
-    var description by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf(existingTransaction?.description ?: "") }
     var error by remember { mutableStateOf("") }
 
     var selectedDate by remember {
-        mutableStateOf(LocalDate.now().toString())
+        mutableStateOf(existingTransaction?.date ?: LocalDate.now().toString())
     }
 
     var expanded by remember { mutableStateOf(false) }
@@ -1579,10 +1610,8 @@ fun AddTransactionDialog(
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
-                text = if (isIncome)
-                    "ثبت درآمد جدید"
-                else
-                    "ثبت هزینه جدید",
+                text = if (existingTransaction != null) "ویرایش ${if (isIncome) "درآمد" else "هزینه"}"
+                else if (isIncome) "ثبت درآمد جدید" else "ثبت هزینه جدید",
                 fontWeight = FontWeight.Bold
             )
         },
@@ -1728,6 +1757,7 @@ fun AddTransactionDialog(
                         else -> {
                             onSave(
                                 MoneyTransaction(
+                                    id = existingTransaction?.id ?: 0,
                                     title = title.trim(),
                                     amount = normalizedAmount,
                                     isIncome = isIncome,
@@ -1741,7 +1771,7 @@ fun AddTransactionDialog(
                 },
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("ثبت تراکنش")
+                Text(if (existingTransaction != null) "ذخیره تغییرات" else "ثبت تراکنش")
             }
         },
         dismissButton = {
