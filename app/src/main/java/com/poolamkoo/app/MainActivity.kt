@@ -1520,13 +1520,15 @@ fun TransactionCard(
                 )
             }
 
+            Spacer(Modifier.width(8.dp))
+
             IconButton(
                 onClick = onEdit
             ) {
                 Icon(
                     Icons.Filled.Edit,
                     contentDescription = "ویرایش تراکنش",
-                    tint = if (transaction.isIncome) Green else Red,
+                    tint = Color(0xFF2878C8),
                     modifier = Modifier.size(20.dp)
                 )
             }
