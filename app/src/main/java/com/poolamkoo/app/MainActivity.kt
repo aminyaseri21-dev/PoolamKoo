@@ -619,15 +619,17 @@ fun BalanceAmountText(
     }
     val absoluteAmount = if (amount == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(amount)
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // Keep the amount and its trailing sign inside an LTR isolate so the
+        // Persian RTL paragraph cannot move + / − to the beginning of the number.
         Text(
-            text = formatMoney(absoluteAmount) + if (positive) "+" else "−",
+            text = "\u2066${formatMoney(absoluteAmount)}${if (positive) "+" else "−"}\u2069",
             color = amountColor,
             fontSize = size,
             fontWeight = FontWeight.ExtraBold,
             style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
         )
         Spacer(Modifier.width(5.dp))
-        Text("تومان", color = amountColor, fontSize = (size.value - 7).sp)
+        Text("تومان", color = amountColor, fontSize = (size.value - 6).sp)
     }
 }
 
@@ -1816,7 +1818,7 @@ fun ReportPage(
                 listOf("روزانه", "هفتگی", "ماهانه", "سالانه").forEach { period ->
                     val active = selectedPeriod == period
                     Surface(modifier = Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).clickable { selectedPeriod = period }, color = if (active) Green else Color.Transparent, shape = RoundedCornerShape(13.dp), shadowElevation = if (active) 3.dp else 0.dp) {
-                        Text(period, Modifier.padding(vertical = 12.dp), textAlign = TextAlign.Center, color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        Text(period, Modifier.padding(vertical = 12.dp), textAlign = TextAlign.Center, color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
             }
@@ -1827,23 +1829,24 @@ fun ReportPage(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.CalendarMonth, null, tint = Green)
                         Spacer(Modifier.width(8.dp))
-                        Text(rangeLabel, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text(rangeLabel, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Spacer(Modifier.weight(1f))
-                        Text(selectedPeriod, color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(selectedPeriod, color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PeriodSummary("درآمدها", periodIncome, Green, Modifier.weight(1f))
                         PeriodSummary("مخارج", periodExpense, Red, Modifier.weight(1f))
                     }
-                    Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(Red.copy(alpha = .16f))) {
-                        val total = maxOf(periodIncome + periodExpense, 1L)
-                        if (periodIncome > 0) Box(Modifier.weight(periodIncome.toFloat()).fillMaxHeight().background(Green))
-                        if (periodExpense > 0) Box(Modifier.weight(periodExpense.toFloat()).fillMaxHeight().background(Red))
+                    Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFFFFE1E8) else Color(0xFF492334))) {
+                        val reportGreen = if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFF087A55) else Color(0xFF20D39A)
+                        val reportRed = if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFFC51F48) else Color(0xFFFF5277)
+                        if (periodIncome > 0) Box(Modifier.weight(periodIncome.toFloat()).fillMaxHeight().background(reportGreen))
+                        if (periodExpense > 0) Box(Modifier.weight(periodExpense.toFloat()).fillMaxHeight().background(reportRed))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(Green, CircleShape)); Spacer(Modifier.width(5.dp)); Text("درآمد", color = Muted, fontSize = 11.sp) }
-                        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(Red, CircleShape)); Spacer(Modifier.width(5.dp)); Text("مخارج", color = Muted, fontSize = 11.sp) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFF087A55) else Color(0xFF20D39A), CircleShape)); Spacer(Modifier.width(6.dp)); Text("درآمد", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFFC51F48) else Color(0xFFFF5277), CircleShape)); Spacer(Modifier.width(6.dp)); Text("مخارج", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
@@ -1902,11 +1905,25 @@ fun ReportPage(
 
 @Composable
 private fun PeriodSummary(title: String, amount: Long, tint: Color, modifier: Modifier = Modifier) {
-    Column(modifier.clip(RoundedCornerShape(15.dp)).background(tint.copy(alpha = .10f)).padding(11.dp)) {
-        Text(title, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(5.dp))
-        Text(formatMoney(amount), color = tint, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-        Text("تومان", color = tint.copy(alpha = .8f), fontSize = 9.sp)
+    val lightTheme = MaterialTheme.colorScheme.background == BackgroundLight
+    val isIncome = tint == Green
+    val strongTint = when {
+        isIncome && lightTheme -> Color(0xFF087A55)
+        isIncome -> Color(0xFF20D39A)
+        lightTheme -> Color(0xFFC51F48)
+        else -> Color(0xFFFF5277)
+    }
+    val panelColor = when {
+        isIncome && lightTheme -> Color(0xFFDDF7EA)
+        isIncome -> Color(0xFF103D35)
+        lightTheme -> Color(0xFFFFE1E8)
+        else -> Color(0xFF492334)
+    }
+    Column(modifier.clip(RoundedCornerShape(15.dp)).background(panelColor).padding(12.dp)) {
+        Text(title, color = strongTint, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Spacer(Modifier.height(6.dp))
+        Text(formatMoney(amount), color = strongTint, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
+        Text("تومان", color = strongTint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
