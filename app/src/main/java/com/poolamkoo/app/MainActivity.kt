@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -430,14 +431,14 @@ class MainActivity : ComponentActivity() {
 // COLORS
 // --------------------------------------------------
 
-private val Navy = Color(0xFF0B1B33)
-private val NavyLight = Color(0xFF24466B)
+private val Navy = Color(0xFF092B63)
+private val NavyLight = Color(0xFF315A91)
 private val Green = Color(0xFF08A879)
 private val GreenSoft = Color(0xFFE0F8EF)
-private val Red = Color(0xFFE83E68)
+private val Red = Color(0xFFE52F5B)
 private val RedSoft = Color(0xFFFFE8EF)
-private val BackgroundLight = Color(0xFFF1F4FF)
-private val SurfaceLight = Color(0xFFFCFDFF)
+private val BackgroundLight = Color(0xFFF2F5FD)
+private val SurfaceLight = Color(0xFFFFFFFF)
 private val TextDark = Color(0xFF14233A)
 private val Muted = Color(0xFF8491A7)
 
@@ -478,7 +479,7 @@ fun PoolamKooApp() {
             primary = Color(0xFF55C9A5),
             secondary = Color(0xFF8BCDB8),
             background = Color(0xFF071426),
-            surface = Color(0xFF12243A),
+            surface = Color(0xFF102238),
             onBackground = Color(0xFFE8EEF5),
             onSurface = Color(0xFFE8EEF5),
             error = Color(0xFFFF777F)
@@ -588,11 +589,12 @@ fun AmountText(
     size: androidx.compose.ui.unit.TextUnit = 20.sp,
     signed: Boolean = false
 ) {
+    val sign = if (signed) if (color == Green) "+" else "−" else ""
     Text(
-        text = (if (signed) if (color == Green) "+" else "−" else "") + formatMoney(amount) + " تومان",
+        text = sign + formatMoney(amount),
         color = color,
         fontSize = size,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.ExtraBold,
         style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
     )
 }
@@ -635,10 +637,10 @@ fun BalanceAmountText(
 fun DeveloperFooter() {
     Text(
         text = "Developed by Amin",
-        color = Muted,
+        color = if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFF526987) else Color(0xFFB8C9E0),
         fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.25.sp
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.7.sp
     )
 }
 
@@ -676,7 +678,7 @@ fun PinScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = if (MaterialTheme.colorScheme.background == BackgroundLight) Color.White else Color(0xFF102238)
             ),
             elevation = CardDefaults.cardElevation(4.dp)
         ) {
@@ -943,49 +945,35 @@ fun MainScreen(
 
         topBar = {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Navy)
-                    .padding(horizontal = 18.dp, vertical = 13.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF071B3D), Color(0xFF1456B8), Color(0xFF0A2E68))))
+                    .padding(horizontal = 18.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AppLogo(size = 46.dp)
-
-                Spacer(Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "پولام‌کو",
-                        color = Color.White,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        text = "مدیریت هوشمند پول",
-                        color = Color(0xFFD1DCE8),
-                        fontSize = 11.sp
-                    )
-                }
-
                 IconButton(onClick = onLock) {
-                    Icon(
-                        Icons.Filled.Lock,
-                        contentDescription = "قفل برنامه",
-                        tint = Color.White
-                    )
+                    Icon(Icons.Filled.Lock, contentDescription = "قفل برنامه", tint = Color.White, modifier = Modifier.size(23.dp))
                 }
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("پولام‌کو", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("مدیریت هوشمند پول", color = Color(0xFFDCEBFF), fontSize = 11.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                AppLogo(size = 52.dp)
             }
         },
 
         bottomBar = {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 5.dp
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp).clip(RoundedCornerShape(24.dp)),
+                    containerColor = if (darkMode) Color(0xFF10243A) else Color.White,
+                    contentColor = if (darkMode) Color(0xFFDCE7F5) else Navy,
+                    tonalElevation = 8.dp
                 ) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Red, selectedTextColor = Red, indicatorColor = Red.copy(alpha = .13f), unselectedIconColor = Muted, unselectedTextColor = Muted),
                     icon = {
                         Icon(Icons.Filled.ReceiptLong, null)
                     },
@@ -995,6 +983,7 @@ fun MainScreen(
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = Green.copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted),
                     icon = {
                         Icon(Icons.Filled.Payments, null)
                     },
@@ -1004,6 +993,7 @@ fun MainScreen(
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF16A6A0), selectedTextColor = Color(0xFF16A6A0), indicatorColor = Color(0xFF16A6A0).copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted),
                     icon = {
                         Icon(Icons.Filled.BarChart, null)
                     },
@@ -1013,6 +1003,7 @@ fun MainScreen(
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF7C69D8), selectedTextColor = Color(0xFF7C69D8), indicatorColor = Color(0xFF7C69D8).copy(alpha = .14f), unselectedIconColor = Muted, unselectedTextColor = Muted),
                     icon = {
                         Icon(Icons.Filled.Settings, null)
                     },
@@ -1110,53 +1101,75 @@ fun DashboardPage(
     onExpense: () -> Unit,
     onReports: () -> Unit
 ) {
-    Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("خلاصه وضعیت مالی", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground)
-                Text("نمای کلی درآمدها و مخارج شما", fontSize = 12.sp, color = Muted)
+                Text("خلاصه حساب", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground)
+                Text("نمای کلی وضعیت مالی شما", fontSize = 11.sp, color = Muted)
             }
-            Surface(shape = CircleShape, color = Green.copy(alpha = .12f)) {
-                Icon(Icons.Filled.AccountBalanceWallet, null, tint = Green, modifier = Modifier.padding(11.dp).size(22.dp))
-            }
+            Surface(shape = CircleShape, color = Green.copy(alpha = .12f)) { Icon(Icons.Filled.AccountBalanceWallet, null, tint = Green, modifier = Modifier.padding(10.dp).size(22.dp)) }
         }
-        SummaryHeroCard("موجودی کل", balance, if (balance >= 0) Green else Red, Icons.Filled.AccountBalanceWallet)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DashboardMetricCard("مجموع درآمدها", income, Green, Icons.Filled.TrendingUp, Modifier.weight(1f), onIncome)
-            DashboardMetricCard("مجموع مخارج", expense, Red, Icons.Filled.TrendingDown, Modifier.weight(1f), onExpense)
-        }
-        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DashboardWideMetric("مجموع درآمدها", income, balance, true, onIncome)
+        DashboardWideMetric("مجموع مخارج", expense, balance, false, onExpense)
+        Card(shape = RoundedCornerShape(23.dp), colors = CardDefaults.cardColors(containerColor = if (MaterialTheme.colorScheme.background == BackgroundLight) Color.White else Color(0xFF10243A)), elevation = CardDefaults.cardElevation(2.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("خلاصه حساب", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                    Icon(Icons.Filled.BarChart, null, tint = Green)
+                    Icon(Icons.Filled.AccountBalanceWallet, null, tint = Color(0xFF16A6C2))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).height(9.dp).clip(CircleShape).background(Green.copy(alpha = .18f))) {
-                        if (income > 0) Box(Modifier.fillMaxWidth((income.toFloat() / maxOf(income + expense, 1L)).coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
-                    }
-                    Box(Modifier.weight(1f).height(9.dp).clip(CircleShape).background(Red.copy(alpha = .18f))) {
-                        if (expense > 0) Box(Modifier.fillMaxWidth((expense.toFloat() / maxOf(income + expense, 1L)).coerceIn(0f, 1f)).fillMaxHeight().background(Red, CircleShape))
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column { Text("درآمدها", color = Muted, fontSize = 11.sp); Text(formatMoney(income), color = Green, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
-                    Column(horizontalAlignment = Alignment.End) { Text("مخارج", color = Muted, fontSize = 11.sp); Text(formatMoney(expense), color = Red, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    DashboardBalanceCell("مانده", balance, Color(0xFF2585C7), Modifier.weight(1f))
+                    DashboardBalanceCell("مخارج", expense, Red, Modifier.weight(1f))
+                    DashboardBalanceCell("درآمدها", income, Green, Modifier.weight(1f))
                 }
             }
         }
-        Card(onClick = onReports, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Card(onClick = onReports, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = if (MaterialTheme.colorScheme.background == BackgroundLight) Color.White else Color(0xFF10243A))) {
+            Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = RoundedCornerShape(13.dp), color = Green.copy(alpha = .12f)) { Icon(Icons.Filled.InsertChart, null, tint = Green, modifier = Modifier.padding(10.dp)) }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) { Text("گزارش‌های مالی", fontWeight = FontWeight.Bold); Text("روزانه، هفتگی، ماهانه و سالانه", color = Muted, fontSize = 11.sp) }
                 Icon(Icons.Filled.ChevronLeft, null, tint = Muted)
             }
         }
-        Text("تعداد تراکنش‌های ثبت‌شده: ${persianNumber(transactionCount.toString())}", color = Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text("${persianNumber(transactionCount.toString())} تراکنش ثبت‌شده", color = Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+@Composable
+private fun DashboardWideMetric(title: String, amount: Long, balance: Long, isIncome: Boolean, onClick: () -> Unit) {
+    val dark = MaterialTheme.colorScheme.background != BackgroundLight
+    val accent = if (isIncome) Color(0xFF079C70) else Color(0xFFD92F5B)
+    val brush = if (isIncome) {
+        if (dark) Brush.horizontalGradient(listOf(Color(0xFF064C42), Color(0xFF087C5A))) else Brush.horizontalGradient(listOf(Color(0xFFD5F9E8), Color(0xFFA7F0CE)))
+    } else {
+        if (dark) Brush.horizontalGradient(listOf(Color(0xFF51172F), Color(0xFF7B1F40))) else Brush.horizontalGradient(listOf(Color(0xFFFFE0E9), Color(0xFFFFC4D3)))
+    }
+    Card(onClick = onClick, shape = RoundedCornerShape(24.dp), elevation = CardDefaults.cardElevation(3.dp)) {
+        Column(Modifier.fillMaxWidth().background(brush).padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (isIncome) Icons.Filled.TrendingUp else Icons.Filled.TrendingDown, null, tint = accent, modifier = Modifier.size(34.dp))
+                Spacer(Modifier.weight(1f))
+                Text(title, color = if (dark) Color.White else Color(0xFF182B3C), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Text(formatMoney(amount), color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 27.sp, modifier = Modifier.align(Alignment.End), style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
+            Text("تومان", color = accent, fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+            HorizontalDivider(color = accent.copy(alpha = .24f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("موجودی کل:", color = if (dark) Color(0xFFDCE9E8) else Color(0xFF344A55), fontSize = 11.sp)
+                Spacer(Modifier.width(5.dp))
+                BalanceAmountText(balance, 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardBalanceCell(title: String, amount: Long, tint: Color, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(13.dp)).background(tint.copy(alpha = .09f)).padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = tint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text(formatMoney(amount), color = tint, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text("تومان", color = tint.copy(alpha = .8f), fontSize = 8.sp)
     }
 }
 
@@ -1233,13 +1246,11 @@ fun TransactionPage(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = cardTint
-                )
+                colors = CardDefaults.cardColors(containerColor = cardTint)
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth()
+                        .background(Brush.horizontalGradient(if (isIncome) listOf(if (lightTheme) Color(0xFFD8F9E8) else Color(0xFF064A40), if (lightTheme) Color(0xFFA9EFCB) else Color(0xFF087A58)) else listOf(if (lightTheme) Color(0xFFFFE1E9) else Color(0xFF4C1930), if (lightTheme) Color(0xFFFFC3D2) else Color(0xFF79213F))))
                         .padding(22.dp)
                 ) {
                     Row(
@@ -1378,9 +1389,9 @@ fun TransactionCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (MaterialTheme.colorScheme.background == BackgroundLight) Color.White else Color(0xFF102238)
         ),
-        elevation = CardDefaults.cardElevation(1.dp)
+        elevation = CardDefaults.cardElevation(3.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1401,9 +1412,9 @@ fun TransactionCard(
             ) {
                 Icon(
                     imageVector = if (transaction.isIncome)
-                        Icons.Filled.ArrowDownward
+                        Icons.Filled.ArrowUpward
                     else
-                        Icons.Filled.ArrowUpward,
+                        Icons.Filled.ArrowDownward,
                     contentDescription = null,
                     tint = accent
                 )
@@ -1531,7 +1542,9 @@ fun AddTransactionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
                 text = if (isIncome)
@@ -1817,17 +1830,17 @@ fun ReportPage(
     LazyColumn(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { SectionTitle("گزارش‌های مالی", "گزارش روزانه، هفتگی، ماهانه و سالانه") }
         item {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (MaterialTheme.colorScheme.background == BackgroundLight) Color(0xFFE5ECF8) else Color(0xFF132B45)).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("روزانه", "هفتگی", "ماهانه", "سالانه").forEach { period ->
                     val active = selectedPeriod == period
-                    Surface(modifier = Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).clickable { selectedPeriod = period }, color = if (active) Green else Color.Transparent, shape = RoundedCornerShape(13.dp)) {
+                    Surface(modifier = Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).clickable { selectedPeriod = period }, color = if (active) Green else Color.Transparent, shape = RoundedCornerShape(13.dp), shadowElevation = if (active) 3.dp else 0.dp) {
                         Text(period, Modifier.padding(vertical = 12.dp), textAlign = TextAlign.Center, color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
             }
         }
         item {
-            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = if (MaterialTheme.colorScheme.background == BackgroundLight) Color.White else Color(0xFF102238)), elevation = CardDefaults.cardElevation(3.dp)) {
                 Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.CalendarMonth, null, tint = Green)
@@ -2045,7 +2058,7 @@ fun SettingsPage(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(19.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = if (MaterialTheme.colorScheme.background == BackgroundLight) Color.White else Color(0xFF102238)
             )
         ) {
             Row(
@@ -2089,7 +2102,7 @@ fun SettingsPage(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(19.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = if (MaterialTheme.colorScheme.background == BackgroundLight) Color.White else Color(0xFF102238)
             )
         ) {
             Row(
@@ -2153,7 +2166,7 @@ fun SettingsPage(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(19.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = if (MaterialTheme.colorScheme.background == BackgroundLight) Color.White else Color(0xFF102238)
             )
         ) {
             Row(
